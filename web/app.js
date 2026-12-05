@@ -86,6 +86,8 @@ function badges(n) {
 async function refreshBadges() { try { const { alerts } = await api("/api/alerts"); badges(alerts.filter((a) => !a.digest).length); } catch (e) { /* offline */ } }
 
 let camSources = null;
+// Hidden from the front page (#tiles) only; backend/map/clips/routes stay untouched.
+const HIDDEN_FRONT_CAMS = new Set(["CAM-GATE-1", "CAM-GATE-2", "CAM-ROOM-L3PR"]);
 
 async function liveTab() {
   overview().catch(console.error);
@@ -96,6 +98,8 @@ async function liveTab() {
   camSources = srcRes.sources || [];
   const box = $("#tiles");
   for (const c of cameras) {
+    camStatus[c.id] = c.status;
+    if (HIDDEN_FRONT_CAMS.has(c.id)) continue;
     let t = $(`#tile-${c.id}`);
     if (!t) {
       t = document.createElement("div"); t.className = "card tile"; t.id = `tile-${c.id}`;
