@@ -307,9 +307,9 @@ def filter_view(tab: str, filters: dict[str, Any] | None = None, level: int | No
 def show_on_map(item: str) -> Envelope:
     """Show an item (or a place) on the 'Find it' map: its pin, where it should go and how sure we are."""
     t0 = time.perf_counter()
-    from app.services import sitemap
+    from app.services import bim, sitemap
 
-    return sitemap.show(item, t0)
+    return bim.tell_3d_only(sitemap.show(item, t0))
 
 
 def notify_role(role: str, message: str, confirm: bool = False, actor: str | None = None) -> Envelope:

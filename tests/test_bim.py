@@ -68,3 +68,56 @@ def test_bim_api(site):
     assert c.get("/api/bim/focus", params={"camera": "CAM-HOIST-3"}).json()["camera"]["covers"] == "HOIST-L3"
     assert c.get("/api/bim/route", params={"to": "L3-PR-01"}).json()["steps"][-1].startswith("Level 3 plant room")
     assert c.get("/api/bim/route", params={"to": "NOWHERE"}).status_code == 404
+
+
+# ---- bigger building, more shelves and stock (the new shelves are in the 3D model only, not on the 2D map)
+NEW_SHELVES = {f"L2-B{i}" for i in range(4, 10)} | {f"L3-A{i}" for i in range(3, 7)}
+
+
+def test_bigger_rooms_fit_every_shelf_and_prop(site):
+    m = bim.model()
+    sp = {s["id"]: s for s in m["spaces"] + m["outside"]}
+    assert max(p[0] for p in m["footprint"]) >= 86
+    racks = {r["id"]: r for r in m["racks"] if not r["dummy"]}
+    assert NEW_SHELVES <= set(racks) and not NEW_SHELVES & set(sitemap.places())
+    for r in m["racks"]:
+        s = sp[f"L{r['level']}-STORE"]
+        assert s["x0"] < r["x0"] and r["x1"] < s["x1"] and s["z0"] < r["z0"] and r["z1"] < s["z1"], r["id"]
+    for lv in (2, 3):
+        row = sorted((r for r in m["racks"] if r["level"] == lv), key=lambda r: r["x0"])
+        assert all(a["x1"] + 2 < b["x0"] for a, b in zip(row, row[1:]))  # an aisle between every two racks
+    assert len(m["props"]) > 50
+    for p in m["props"]:
+        s = sp[p["space"]]
+        assert s["x0"] <= p["x0"] and p["x1"] <= s["x1"] and s["z0"] <= p["z0"] and p["z1"] <= s["z1"], p["id"]
+
+
+def test_stock_sits_on_its_own_shelf(site):
+    its = [i for i in bim.items() if i["place"] in NEW_SHELVES]
+    assert len(its) == 60 and all(i["status"] == "ok" and i["accuracy"] == "exact" and i["spread"] == 0 for i in its)
+    assert len({tuple(i["pos"].values()) for i in its}) == 60  # no two boxes in the same slot
+    racks = {r["id"]: r for r in bim.model()["racks"]}
+    for i in its:
+        r = racks[i["place"]]
+        assert i["place"] == i["should_be_place"]
+        assert r["x0"] < i["pos"]["x"] < r["x1"] and r["z0"] < i["pos"]["z"] < r["z1"]
+
+
+def test_route_to_every_new_shelf(site):
+    A = bim.model()["anchors"]
+    for sh in NEW_SHELVES:
+        r = bim.route3d(sh)
+        assert r and r["metres"] > 0 and f"Shelf {sh[3:]}" in r["steps"][-1], sh
+        assert r["points"][-1][0] == A[sh]["x"] and r["points"][-1][2] == A[sh]["z"]
+        assert any("store door" in s for s in r["steps"])
+
+
+def test_stock_is_not_a_truck_and_answers_read_well(site):
+    from app.amber import tools as T
+    from app.services import deliveries
+
+    assert not any("DEL-35" in b["delivery_id"] for b in deliveries.expected_arrivals().data["bookings"])
+    st = deliveries.status("DEL-3501")
+    assert st.status == "ok" and "6 of 6 cartons are stored" in st.answer
+    e = T.call("show_on_map", {"item": "smoke detector"})
+    assert "Level 2, Shelf B8" in e.answer and "3D site view" in e.answer and len(e.data["ui_action"]["pin_ids"]) == 2

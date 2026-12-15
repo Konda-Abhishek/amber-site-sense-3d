@@ -464,7 +464,7 @@ table.kv td { padding: 4px 0; border-top: 0; font-size: 12px; word-break: break-
 .bim-view { position: relative; height: calc(100vh - 210px); min-height: 420px; border-radius: var(--r-xl); overflow: hidden;
   background: #f7fbf8; border: 1px solid #cfe8d6; }
 .bim-view canvas { display: block; }
-.bim-labels { position: absolute; inset: 0; }
+.bim-labels { position: absolute; inset: 0; isolation: isolate; }
 .bim-loading { position: absolute; inset: 0; display: grid; place-items: center; }
 .bim-label { font: 600 11px/14px var(--font-body); color: var(--bim-ink); background: rgba(255, 255, 255, .92); border: 1px solid #86c79b;
   padding: 2px 8px; border-radius: var(--r-full); white-space: nowrap; pointer-events: none; }

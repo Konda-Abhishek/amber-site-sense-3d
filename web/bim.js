@@ -10,6 +10,10 @@ const GREEN = 0x15803d, GREEN_2 = 0x22c55e, MINT = 0xdcfce7, WHITE = 0xffffff, I
 const STATUS = { ok: 0x16a34a, warn: 0xd99a06, crit: 0xdc2626, info: 0x2563eb };
 const FILL = { store: [0xbbf7d0, 0.28], plant: [0xd1fae5, 0.32], room: [0xf0fdf4, 0.3], corridor: [0xf1f5f2, 0.5],
   core: [0xe2e8e4, 0.55], shell: [WHITE, 0.06] };
+// Scenery (pallets, desks, pumps...): muted greys and greens, so only tracked items carry the status colours.
+const PROP = { pallet: 0xd8cfb8, forklift: 0xb9c7a0, desk: 0xe3e7e2, cabinet: 0xcdd6cf, table: 0xe3e7e2, container: 0xa9c9b5, pipes: 0xb8c4c0,
+  pump: 0x9fb8ab, tank: 0xc5d8cd, panel: 0xb4c2ba, boards: 0xe6e0d0, toolbox: 0x93aa9b, scaffold: 0xcbd5ce };
+const ROUND = new Set(["tank", "pump"]);
 const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 const bounce = (t) => { const n = 7.5625, d = 2.75; if (t < 1 / d) return n * t * t; if (t < 2 / d) return n * (t -= 1.5 / d) * t + 0.75; if (t < 2.5 / d) return n * (t -= 2.25 / d) * t + 0.9375; return n * (t -= 2.625 / d) * t + 0.984375; };
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -56,7 +60,7 @@ class Bim3D {
     this.labels.domElement.className = "bim-labels";
     this.view.appendChild(this.labels.domElement);
     this.scene = new THREE.Scene();
-    this.scene.fog = new THREE.Fog(0xf7fbf8, 160, 320);
+    this.scene.fog = new THREE.Fog(0xf7fbf8, 260, 620);
     this.camera = new THREE.PerspectiveCamera(45, r.width / r.height, 0.1, 1000);
     this.controls = new OrbitControls(this.camera, this.labels.domElement);
     this.controls.enableDamping = true; this.controls.maxPolarAngle = Math.PI * 0.49;
@@ -141,7 +145,7 @@ class Bim3D {
       const h = sp.kind === "shell" ? 0.06 : sp.kind === "corridor" ? 0.05 : sp.h;
       const mesh = this.boxAt(g, sp.x0 + 0.1, y, sp.z0 + 0.1, sp.x1 - 0.1, y + h, sp.z1 - 0.1, col, op, sp.kind === "shell" ? 0x86c79b : GREEN, sp.kind === "shell" ? 0.45 : 0.8);
       mesh.userData = { kind: "space", space: sp };
-      if (["store", "plant", "room", "core"].includes(sp.kind) && sp.label) this.label(g, sp.label, (sp.x0 + sp.x1) / 2, y + Math.min(h, 3) + 0.4, (sp.z0 + sp.z1) / 2, sp.kind);
+      if (["store", "plant", "room", "core"].includes(sp.kind) && sp.label) this.label(g, sp.label, (sp.x0 + sp.x1) / 2, y + Math.min(h, 3) + 0.4, sp.kind === "store" ? sp.z0 : (sp.z0 + sp.z1) / 2, sp.kind);
     }
     for (const r of m.racks) {
       const g = this.group(r.level), y = r.level * fh;
@@ -150,10 +154,11 @@ class Bim3D {
       frame.userData = { kind: "rack", rack: r };
       for (let b = 1; b < r.beams; b++) {
         const by = y + (b * r.h) / r.beams;
-        this.boxAt(g, r.x0, by - 0.05, r.z0, r.x1, by + 0.05, r.z1, r.dummy ? 0xc7d2c9 : GREEN_2, 0.85, null);
+        this.boxAt(g, r.x0, by - 0.05, r.z0, r.x1, by + 0.05, r.z1, r.dummy ? 0xc7d2c9 : 0xbfe8cc, r.dummy ? 0.85 : 0.55, null);
       }
       if (!r.dummy) this.label(g, r.label, (r.x0 + r.x1) / 2, y + r.h + 0.5, (r.z0 + r.z1) / 2, "rack");
     }
+    for (const p of m.props || []) this.prop(p, p.level * fh);
     // outside (ground)
     const g0 = this.group(0);
     for (const o of m.outside) {
@@ -162,7 +167,7 @@ class Bim3D {
       this.boxAt(g0, o.x0, -0.35 + (o.kind === "yard" ? 0 : 0.02), o.z0, o.x1, -0.35 + o.h, o.z1, col, op, o.kind === "yard" ? 0xb7dcc3 : 0x9cc8aa, 0.6);
       if (o.kind === "area" || o.kind === "crane") this.label(g0, o.label, (o.x0 + o.x1) / 2, 0.8, (o.z0 + o.z1) / 2, "area");
     }
-    const grid = new THREE.GridHelper(400, 100, 0xcfe8d6, 0xe4f2e8); grid.position.y = -0.4; this.scene.add(grid);
+    const grid = new THREE.GridHelper(600, 150, 0xcfe8d6, 0xe4f2e8); grid.position.y = -0.4; this.scene.add(grid);
     for (const gt of m.gates) {
       const gp = this.boxAt(g0, gt.x - 0.3, 0, gt.z - gt.w / 2 - 0.3, gt.x + 0.3, 2.4, gt.z - gt.w / 2 + 0.3, GREEN, 1);
       this.boxAt(g0, gt.x - 0.3, 0, gt.z + gt.w / 2 - 0.3, gt.x + 0.3, 2.4, gt.z + gt.w / 2 + 0.3, GREEN, 1);
@@ -195,6 +200,19 @@ class Bim3D {
     this.center = box.getCenter(new THREE.Vector3());
   }
 
+  prop(p, y) {
+    const w = p.x1 - p.x0, d = p.z1 - p.z0, col = PROP[p.kind] || 0xd5ddd7;
+    let geo;
+    if (p.kind === "tank") geo = new THREE.CylinderGeometry(w / 2, w / 2, p.h, 20);
+    else if (p.kind === "pump") geo = new THREE.CylinderGeometry(p.h / 2, p.h / 2, w, 16).rotateZ(Math.PI / 2);
+    else geo = new THREE.BoxGeometry(w, p.h, d);
+    const mesh = new THREE.Mesh(geo, this.mat(col, p.kind === "scaffold" ? 0.25 : 0.95));
+    mesh.position.set((p.x0 + p.x1) / 2, y + p.h / 2, (p.z0 + p.z1) / 2);
+    mesh.userData = { kind: "prop", prop: p };
+    const g = this.group(p.level); g.add(mesh);
+    if (!ROUND.has(p.kind)) { const l = this.edges(geo, 0x7fa08c, 0.6); l.position.copy(mesh.position); g.add(l); }
+  }
+
   setItems(items) {
     this.items = items;
     for (const m of this.itemMeshes) m.parent && m.parent.remove(m);
@@ -204,7 +222,7 @@ class Bim3D {
       if (!it.pos) continue;
       const lv = Math.max(0, Math.round((it.pos.y - 0.4) / fh));
       const g = this.group(lv);
-      const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.55, 0.6), new THREE.MeshLambertMaterial({ color: STATUS[it.status] || STATUS.info }));
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.75, 1.3), new THREE.MeshLambertMaterial({ color: STATUS[it.status] || STATUS.info }));
       mesh.position.set(it.pos.x, it.pos.y, it.pos.z);
       mesh.userData = { kind: "item", item: it, base: 1 };
       g.add(mesh); this.itemMeshes.push(mesh);
@@ -246,7 +264,7 @@ class Bim3D {
   anim(ms, step, done, fly = false) { this.anims.push({ start: performance.now(), ms, step, done, fly }); }
   home(animate = true) {
     const c = this.center || new THREE.Vector3(10, 0, 20);
-    const t = new THREE.Vector3(c.x + 10, 4, c.z), p = new THREE.Vector3(c.x - 55, 70, c.z + 85);
+    const t = new THREE.Vector3(c.x + 8, 4, c.z), p = new THREE.Vector3(c.x - 78, 100, c.z + 120);
     this.setLevel(null); this.clearFocus();
     if (!animate) { this.controls.target.copy(t); this.camera.position.copy(p); return Promise.resolve(); }
     return this.flyTo(t, p, 1200);
@@ -263,6 +281,7 @@ class Bim3D {
     const tip = new THREE.Mesh(new THREE.ConeGeometry(0.5, 1.6, 20), new THREE.MeshLambertMaterial({ color }));
     tip.rotation.x = Math.PI; tip.position.y = 1.15;
     g.add(head, dot, tip);
+    [tip, head, dot].forEach((o, i) => { o.material.depthTest = false; o.material.transparent = true; o.renderOrder = 10 + i; }); // never hidden inside a rack
     const ring = new THREE.Mesh(new THREE.RingGeometry(0.6, 0.9, 40), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.6, side: THREE.DoubleSide }));
     ring.rotation.x = -Math.PI / 2; ring.position.set(x, y - 0.25, z);
     g.position.set(x, y + 14, z);
@@ -341,7 +360,7 @@ class Bim3D {
   async showLevel(lv) {
     this.clearFocus(); this.setLevel(lv);
     const c = this.center, y = lv * this.model.floor_h;
-    await this.flyTo(new THREE.Vector3(c.x + 14, y, c.z + 4), new THREE.Vector3(c.x - 30, y + 55, c.z + 62), 1300);
+    await this.flyTo(new THREE.Vector3(c.x + 16, y, c.z - 2), new THREE.Vector3(c.x - 22, y + 92, c.z + 92), 1300);
   }
 
   async showCamera(id) {
@@ -391,11 +410,11 @@ class Bim3D {
       <div class="small muted">Should be: ${esc(it.should_be || "-")}${it.confidence != null && seen ? ` · confidence ${Number(it.confidence).toFixed(2)}` : ""}</div>
       ${it.spread ? '<div class="small muted">Shaded circle: only seen passing there, not on a shelf.</div>' : ""}
       ${others.length ? `<div class="small" style="margin-top:6px">Also matching: ${others.map((o) => { const x = this.items.find((i) => i.id === o); return `<button class="link bim-other" data-id="${esc(o)}">${esc(x ? (x.place_name || x.should_be || x.title) : o)}</button>`; }).join(" · ")}</div>` : ""}
-      <div class="row" style="margin-top:8px">${it.clip ? '<button class="primary bim-clip">▶ Clip</button>' : ""}<button class="bim-map">🗺 2D map</button></div>`;
+      <div class="row" style="margin-top:8px">${it.clip ? '<button class="primary bim-clip">▶ Clip</button>' : ""}${it.on_map === false ? "" : '<button class="bim-map">🗺 2D map</button>'}</div>`;
     box.classList.remove("hidden");
     box.querySelector(".bim-x").onclick = () => box.classList.add("hidden");
     const clip = box.querySelector(".bim-clip"); if (clip) clip.onclick = () => window.bimHooks?.clip?.(it.clip, it.title);
-    box.querySelector(".bim-map").onclick = () => window.bimHooks?.map?.(it);
+    const map = box.querySelector(".bim-map"); if (map) map.onclick = () => window.bimHooks?.map?.(it);
     box.querySelectorAll(".bim-other").forEach((b) => (b.onclick = () => this.showItem(b.dataset.id, { fly: true, others: [it.id, ...others.filter((o) => o !== b.dataset.id)] })));
   }
   pip(cam, where) {
