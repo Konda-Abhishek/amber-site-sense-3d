@@ -17,5 +17,5 @@ cameras:
      enabled: true, loop: true}
   - {id: CAM-ENTRANCE,  name: "Site entrance road", kind: gate,  level: 0, zone_id: Z-GATE, source: videos/07_site_entrance.mp4, script: videos/07_site_entrance.script.json, aliases: ["cctv 7", "cam 7", "camera 7", "entrance", "site entrance", "entrance road", "yard", "truck cam"],
      enabled: true, loop: true}
-  - {id: CAM-POV,       name: "Receiver POV (phone/glasses)", kind: pov, level: 0, zone_id: Z-GATE, source: "2", aliases: ["cctv 6", "cam 6", "camera 6", "pov", "glasses", "receiver", "receiving", "phone cam", "body cam"],
+  - {id: CAM-POV,       name: "Receiver POV (phone/glasses)", kind: pov, level: 0, zone_id: Z-GATE, source: videos/01_gate_pov.mp4, script: videos/01_gate_pov.script.json, aliases: ["cctv 6", "cam 6", "camera 6", "pov", "glasses", "receiver", "receiving", "phone cam", "body cam"],
      enabled: true, loop: true}

@@ -38,14 +38,10 @@ class AnthropicProvider(AmberProvider):
 
         messages: list[dict[str, Any]] = []
         for h in (history or [])[-ctx.MAX_TURNS:]:
-            said = h.get("reply", "") + (f"
-[choices offered: {'; '.join(c['label'] for c in h['choices'])}]"
+            said = h.get("reply", "") + (f"\n[choices offered: {'; '.join(c['label'] for c in h['choices'])}]"
                                          if h.get("choices") else "")
             messages += [{"role": "user", "content": h.get("user", "") or "-"}, {"role": "assistant", "content": said or "-"}]
-        messages.append({"role": "user", "content": f"[context]
-{ctx.block(context)}
-[/context]
-{text}"})
+        messages.append({"role": "user", "content": f"[context]\n{ctx.block(context)}\n[/context]\n{text}"})
         envs: list[Envelope] = []
         tin = tout = 0
         reply = ""

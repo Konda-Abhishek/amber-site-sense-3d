@@ -126,6 +126,8 @@ sequenceDiagram
 
 ## Demo Walkthrough
 
+> **Note:** Demo clips run in *scripted mode*: detections are replayed from each clip's `.script.json` through the real rules, alerts, and tools (vision is bypassed). Remove `script:` in `config/cameras.yaml` to run the real vision pipeline.
+
 | Camera / Page | Trigger | What It Demonstrates |
 |---|---|---|
 | **L3 plant room** (`05_install_room.mp4`) | Press Play | `CH-2` chiller tag detected in `L3-PR-01` → *wrong room, stop install* (critical) |
