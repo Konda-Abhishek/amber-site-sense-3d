@@ -6,6 +6,7 @@ import io
 import json
 import logging
 import socket
+import threading
 from urllib.parse import urlparse
 
 from fastapi import APIRouter, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
@@ -93,8 +94,12 @@ async def ws_shared(ws: WebSocket, kind: str = "pov", level: int = 0, gate: str 
         done.set()
         wake.set()
         task.cancel()
+        # No await before the session is dropped: if this handler is cancelled mid-cleanup (server or test
+        # client shutting down) the phone must still vanish from the list. The flush runs in its own thread.
+        gone = SHARED.detach(sess.id)
+        if gone:
+            threading.Thread(target=SHARED.finish, args=(gone,), daemon=True, name=f"flush-{gone.id}").start()
         await asyncio.gather(task, return_exceptions=True)
-        await asyncio.to_thread(SHARED.remove, sess.id)
 
 
 # ---- REST -------------------------------------------------------------------------------------------------

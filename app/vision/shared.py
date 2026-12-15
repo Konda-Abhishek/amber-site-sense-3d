@@ -121,11 +121,13 @@ class SharedPerceptionManager:
         log.info("[%s] phone connected: %s (%s, L%s)", s.camera_id, label, kind, lvl)
         return s
 
-    def remove(self, sid: str) -> None:
+    def detach(self, sid: str) -> SharedSession | None:
+        """Drop the session from the live list at once (synchronous: safe even if the caller is cancelled)."""
         with self._lock:
-            s = self.sessions.pop(sid, None)
-        if not s:
-            return
+            return self.sessions.pop(sid, None)
+
+    def finish(self, s: SharedSession) -> None:
+        """Flush the pipeline (finalise any open vehicle / code track) and release the last frame."""
         with s.lock:
             try:
                 s.pipeline.flush(time.monotonic() - s.started)
@@ -133,6 +135,11 @@ class SharedPerceptionManager:
                 log.exception("[%s] flush failed", s.camera_id)
         s.latest_jpeg = b""
         log.info("[%s] phone disconnected", s.camera_id)
+
+    def remove(self, sid: str) -> None:
+        s = self.detach(sid)
+        if s:
+            self.finish(s)
 
     def get(self, sid: str) -> SharedSession | None:
         return self.sessions.get(sid)
