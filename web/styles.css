@@ -474,6 +474,12 @@ table.kv td { padding: 4px 0; border-top: 0; font-size: 12px; word-break: break-
 .bim-label.rack { font-size: 10px; padding: 1px 6px; }
 .bim-label.you { background: #2563eb; color: #fff; border-color: #2563eb; }
 .bim-side { background: #f4fbf6; border: 1px solid #cfe8d6; border-radius: var(--r-xl); padding: 10px; overflow-y: auto; height: calc(100vh - 210px); min-height: 420px; }
+.bim-label.cam { background: #14532d; color: #fff; border-color: #14532d; pointer-events: auto; cursor: pointer; }
+.bim-label.cam:hover { background: #15803d; }
+.bim-cams { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 12px; }
+.bim-cams > div { width: 100%; margin: 0 4px 2px; }
+.bim-cams button { font-size: 11px; line-height: 14px; padding: 5px 9px; border-radius: var(--r-full); background: #fff; border: 1px solid #cfe8d6; color: #14532d; }
+.bim-cams button:hover { border-color: #15803d; }
 .bim-list { display: flex; flex-direction: column; gap: 4px; }
 .bim-row { display: grid; grid-template-columns: 10px 1fr; gap: 2px 8px; align-items: center; text-align: left; border-radius: var(--r-md);
   border: 1px solid transparent; background: #fff; padding: 8px 10px; }

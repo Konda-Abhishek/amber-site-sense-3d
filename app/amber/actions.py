@@ -347,7 +347,7 @@ def notify_role(role: str, message: str, confirm: bool = False, actor: str | Non
 
 # ------------------------------------------------------------------------------------------------ vague questions
 PLACE_WORDS = [(r"\bhoist|lift\b", "hoist"), (r"\bgate ?1|north gate\b", "GATE-1"), (r"\bgate ?2|south gate\b", "GATE-2"),
-               (r"\bplant room\b", "room"), (r"\bshelf ?(b\d|a\d)\b", "shelf"), (r"\b(store|aisle|racking)\b", "aisle")]
+               (r"\bplant room\b", "room"), (r"\bshelf ?[a-dg]\d\b", "shelf"), (r"\b(store|aisle|racking)\b", "aisle")]
 
 
 def location_sighting(c: Carton, sightings: list[Sighting] | None = None) -> Sighting | None:
@@ -382,7 +382,7 @@ def _items_at(place_key: str, text: str) -> list[Carton]:
         elif place_key == "aisle" and cam and cam.get("kind") == "aisle":
             out.append(c)
         elif place_key == "shelf":
-            m = re.search(r"shelf ?([ab]\d)", text.lower())
+            m = re.search(r"shelf ?([a-dg]\d)", text.lower())
             if m and (loc.shelf_id or "").lower().endswith(m.group(1)):
                 out.append(c)
     return out

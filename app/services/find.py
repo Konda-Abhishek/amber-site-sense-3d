@@ -142,7 +142,7 @@ def where_does_this_go(carton_code: str) -> Envelope:
         return env("unmatched", f"{carton_code} is not in any delivery record. Do not put it away.", confidence=0.0,
                    human_action="Hand it to the gate supervisor to match against paperwork.", data={"code": carton_code},
                    started=t0)
-    fl = "LAYDOWN" if c.dest_level == 0 else f"FLOOR {c.dest_level}"
+    fl = ("GROUND FLOOR" if c.dest_shelf_id else "LAYDOWN") if c.dest_level == 0 else f"FLOOR {c.dest_level}"
     ans = f"{code.split(':')[1]} · {c.item_name} · {fl} · SHELF {c.dest_shelf_id}"
     return env("ok", ans, confidence=1.0, sources=carton_sources(c), started=t0,
                data={"code": code.split(":")[1], "item": c.item_name, "dest_level": c.dest_level,

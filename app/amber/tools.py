@@ -31,7 +31,7 @@ def confirm_vehicle_match(read_id: int, delivery_id: str, confirm: bool = False,
     return vehicle_rules.confirm_match(int(read_id), delivery_id.upper(), True, actor)
 
 
-SHELF_Q = re.compile(r"\b(shelf|rack|bay)\s*[ab]\d\b|\bl\d-[ab]\d\b|^\s*[ab]\d\s*$", re.I)
+SHELF_Q = re.compile(r"\b(shelf|rack|bay)\s*[a-dg]\d\b|\bl\d-[a-dg]\d\b|^\s*[a-dg]\d\s*$", re.I)
 
 
 def find_material(query: str) -> Envelope:
@@ -42,7 +42,7 @@ def find_material(query: str) -> Envelope:
         return e
     from app.amber import actions as A
 
-    m = SHELF_Q.search(query or "") and re.search(r"([ab]\d)\b", query, re.I)
+    m = SHELF_Q.search(query or "") and re.search(r"([a-dg]\d)\b", query, re.I)
     if m:  # a shelf, not an item: say what was last seen there
         s = A.search_everything(f"what's on shelf {m.group(1).upper()}")
         if s.status != "unmatched":

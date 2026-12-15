@@ -131,16 +131,22 @@ def _model_cached(key: str) -> dict[str, Any]:
         south: list[tuple[str, str, str, float | None]] = []
         wing = ("", "shell", "", None)
         store_shelves = lv_shelves.get(lv, [])
+
+        def store(lv: int, label: str) -> tuple[str, str, str, float | None]:
+            need = 4.3 + len(lv_shelves[lv]) * RACK_PITCH  # room for every real shelf, then fillers if they fit
+            width = max(need, min(need + (3 if lv == 2 else 2) * RACK_PITCH, W * (0.66 if lv else 0.4)))
+            return f"L{lv}-STORE", "store", label, round(width, 1)
+
         if lv == 0:
             north = [("L0-DOCK", "room", "Loading dock", _r(rng, 17, 23)), ("L0-SHELL-N", "shell", "Ground floor shell", None)]
+            if store_shelves:
+                north.insert(1, store(lv, "Ground floor store"))
             south = [("L0-OFFICE", "room", "Site office", _r(rng, 14, 17)), ("L0-WELFARE", "room", "Welfare cabins", _r(rng, 11, 15)),
                      ("L0-SHELL-S", "shell", "Ground floor shell", None)]
             wing = ("L0-WING", "shell", "Ground floor (wing)", None)
         else:
             if store_shelves:
-                need = 4.3 + len(store_shelves) * RACK_PITCH  # room for every real shelf, then fillers if they fit
-                width = max(need, min(need + (3 if lv == 2 else 2) * RACK_PITCH, W * 0.66))
-                north.append((f"L{lv}-STORE", "store", f"{dsp.level(lv)} store", round(width, 1)))
+                north.append(store(lv, f"{dsp.level(lv)} store"))
             for r in lv_rooms.get(lv, []):
                 kind = "plant" if "plant" in r["name"].lower() else "room"
                 (south if north else north).append((r["id"], kind, r["name"], _r(rng, 21, 28) if kind == "plant" else _r(rng, 11, 15)))
@@ -401,10 +407,23 @@ def tell_3d_only(e: Any) -> Any:
     if not mine or not {p.get("place") for p in mine} <= _shelves_3d_only(model()):
         return e
     e.data["pins"] = mine
+    e.data.pop("links", None)  # they point at the 2D map
     e.answer = (f"{mine[0]['title']}: last seen " + "; ".join(
         f"on {p['place_name']} at {p['last_seen_time']} ({p['source']})" for p in mine)
         + f". Should be on {mine[0]['should_be']}. That shelf is in the 3D site view, not on the 2D map.")
     return e
+
+
+def hide_3d_only(data: dict[str, Any]) -> dict[str, Any]:
+    """The 2D map's data without the boxes on shelves it does not draw."""
+    extra = _shelves_3d_only(model())
+    gone = [p for p in pins() if p.get("seen") and p.get("place") in extra]
+    ids = {p["id"] for p in gone}
+    data["pins"] = [p for p in data["pins"] if p["id"] not in ids]
+    data["off_map"] = [p for p in data["off_map"] if p["id"] not in ids]
+    for lv in data["levels"]:
+        lv["items"] -= sum(1 for p in gone if p["level"] == lv["level"])
+    return data
 
 
 def _route(m: dict[str, Any], src: str, dst: str) -> dict[str, Any] | None:
@@ -414,14 +433,23 @@ def _route(m: dict[str, Any], src: str, dst: str) -> dict[str, Any] | None:
     A = m["anchors"]
     lv = A[dst]["level"]
     door = f"L{lv}-DOOR"
-    r = sitemap.route(src, door)
+    drawn = door in sitemap.places()  # a floor the 2D plan doesn't draw: take its route to the hoist and go on from there
+    r = sitemap.route(src, door if drawn else "HOIST-L0")
     if not r:
         return None
+    way, ride = [], []
+    if drawn:
+        ride = [f"Walk to {sitemap.name(door)}."]
+    else:
+        way = ([f"HOIST-L{lv}"] if lv else []) + [f"L{lv}-CORR"]
+        if len(r["path"]) > 1:
+            ride.append(f"Walk to {sitemap.name('HOIST-L0')}.")
+        ride += ([f"Take the hoist to {dsp.level(lv)}."] if lv else []) + [
+            f"Walk to the {dsp.level(lv) if lv else 'ground floor'} store door."]
     aisle = next(k for k, v in A.items() if k.startswith(f"L{lv}-AISLE-") and v["x"] == A[dst]["x"])
-    inside = [door, f"L{lv}-MAIN", aisle, dst]
+    inside = [r["path"][-1], *way, *([] if drawn else [door]), f"L{lv}-MAIN", aisle, dst]
     walk = sum(abs(A[a]["x"] - A[b]["x"]) + abs(A[a]["z"] - A[b]["z"]) for a, b in zip(inside, inside[1:]))
-    steps = r["steps"][:-1] + [f"Walk to {sitemap.name(door)}.",
-                               f"{dsp.place(dst)} is in aisle {aisle.rsplit('-', 1)[1]} (about {round(walk)} m)."]
+    steps = (r["steps"][:-1] if len(r["path"]) > 1 else r["steps"]) + ride + [f"{dsp.place(dst)} is in aisle {aisle.rsplit('-', 1)[1]} (about {round(walk)} m)."]
     return {**r, "to": dst, "path": r["path"] + inside[1:], "steps": steps, "metres": r["metres"] + round(walk)}
 
 

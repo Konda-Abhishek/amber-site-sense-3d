@@ -12,7 +12,7 @@ const STATUS = { ok: 0x16a34a, warn: 0xd99a06, crit: 0xdc2626, info: 0x2563eb };
 const FLOOR = { store: 0xc9ecd4, plant: 0xbfe3dc, room: 0xe3f0d6, corridor: 0xf3e9cf, core: 0xd5ddd8 };
 const C = { slab: 0xf4f6f3, wall: 0xffffff, cap: 0x2f7d4f, post: 0x1f6b40, beam: 0x35a565, deck: 0xdfe6df, ghost: 0x9aa8a0, ghostBeam: 0xb9c4bd, wrap: 0xe4e8e6,
   card: 0xd2a977, card2: 0xc39762, wood: 0xb98d5b, steel: 0x8b9a95, dark: 0x3c4a45, yellow: 0xf2b632, blue: 0x6f9fc0, white: 0xffffff, column: 0xdde2de };
-const BG = 0xeef6f1;
+const BG = 0xf7fbf8;
 const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 const bounce = (t) => { const n = 7.5625, d = 2.75; if (t < 1 / d) return n * t * t; if (t < 2 / d) return n * (t -= 1.5 / d) * t + 0.75; if (t < 2.5 / d) return n * (t -= 2.25 / d) * t + 0.9375; return n * (t -= 2.625 / d) * t + 0.984375; };
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -126,10 +126,10 @@ class Bim3D {
   cube(g, color, x0, y0, z0, x1, y1, z1) { this.put(g, "box", color, (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, x1 - x0, y1 - y0, z1 - z0); }
   flush(g) {
     const geo = (this.geos = this.geos || { box: new THREE.BoxGeometry(1, 1, 1), cyl: new THREE.CylinderGeometry(0.5, 0.5, 1, 20),
-      cone: new THREE.ConeGeometry(0.5, 1, 9), ball: new THREE.IcosahedronGeometry(0.5, 1) });
+    });
     for (const [k, list] of g.userData.batch || []) {
       const [shape, color] = k.split("|");
-      const im = new THREE.InstancedMesh(geo[shape], new THREE.MeshLambertMaterial({ color: +color, flatShading: shape === "ball" }), list.length);
+      const im = new THREE.InstancedMesh(geo[shape], new THREE.MeshLambertMaterial({ color: +color }), list.length);
       list.forEach((m, i) => im.setMatrixAt(i, m));
       im.castShadow = im.receiveShadow = true; im.frustumCulled = false;
       g.add(im);
@@ -193,15 +193,18 @@ class Bim3D {
     this.hoistCar = this.boxAt(hg, h.x0 + 0.35, 0.1, h.z0 + 0.35, h.x1 - 0.35, 2.6, h.z1 - 0.35, C.yellow, 1, C.dark, 0.6);
     this.label(hg, "Hoist", (h.x0 + h.x1) / 2, topY + 1, (h.z0 + h.z1) / 2, "core");
 
-    // CCTV cameras: small dark cones pointing where they look
+    // CCTV cameras: a body on a pole, pointing where it looks, with a name tag. Click either for the live feed.
     for (const c of m.cameras) {
-      const g = this.detail(c.level);
-      const cone = new THREE.Mesh(new THREE.ConeGeometry(0.5, 1.2, 14), this.mat(INK, 0.95));
-      const p = new THREE.Vector3(...c.pos), look = new THREE.Vector3(...c.look);
-      cone.position.copy(p);
-      cone.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), look.clone().sub(p).normalize());
-      cone.userData = { kind: "camera", cam: c };
-      g.add(cone); this.camIcons.push(cone);
+      const g = this.detail(c.level), p = new THREE.Vector3(...c.pos), look = new THREE.Vector3(...c.look);
+      const cam = new THREE.Mesh(new THREE.SphereGeometry(1.6, 10, 8), new THREE.MeshBasicMaterial({ visible: false })); // generous click target
+      const part = (geo, color, z) => { const b = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color })); b.position.z = z; b.castShadow = true; cam.add(b); };
+      part(new THREE.BoxGeometry(0.75, 0.7, 1.5), C.white, 0); part(new THREE.BoxGeometry(0.85, 0.12, 1.7).translate(0, 0.4, 0), C.cap, 0.1);
+      part(new THREE.CylinderGeometry(0.3, 0.3, 0.3, 18).rotateX(Math.PI / 2), C.dark, 0.85); part(new THREE.SphereGeometry(0.09, 8, 8).translate(0.25, 0.2, 0), 0xdc2626, 0.78);
+      cam.position.copy(p); cam.lookAt(look); cam.userData = { kind: "camera", cam: c };
+      g.add(cam); this.camIcons.push(cam);
+      this.cube(g, C.dark, p.x - 0.08, c.level * fh, p.z - 0.08, p.x + 0.08, p.y - 0.3, p.z + 0.08);
+      const tag = this.label(this.group(c.level), `📷 ${c.name.replace(/ camera\b/, "")}`, p.x, p.y + 1.3, p.z, "cam");
+      tag.element.title = "Show this camera's feed"; tag.element.onclick = () => this.showCamera(c.id);
       // view cone (frustum) toward the target, shown on focus
       const len = p.distanceTo(look);
       const fr = new THREE.Mesh(new THREE.ConeGeometry(len * 0.45, len, 24, 1, true), this.mat(GREEN_2, 0.0, { depthWrite: false }));
@@ -300,8 +303,9 @@ class Bim3D {
   // The yard: roads, areas, gates, fence, trees and the crane. Always visible, so a level still sits on its site.
   buildSite(m) {
     const g = this.siteGroup(), yard = m.outside.find((o) => o.kind === "yard");
-    const land = new THREE.Mesh(new THREE.CircleGeometry(700, 48).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0xdcebdc }));
+    const land = new THREE.Mesh(new THREE.CircleGeometry(700, 48).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0xf1f4f2 }));
     land.position.y = -0.45; land.receiveShadow = true; this.scene.add(land);
+    const grid = new THREE.GridHelper(600, 120, 0xcfe0d5, 0xdde9e1); grid.position.y = -0.43; this.scene.add(grid);
     for (const o of m.outside) {
       const col = { yard: 0xe9ebe6, road: 0xb4bcb8, area: 0xbfe3c9, crane: 0xd9ddd9 }[o.kind];
       const top = -0.35 + (o.kind === "yard" ? 0.02 : o.id === "ROAD-X" ? 0.07 : 0.06 + (o.kind === "area" ? 0.02 : 0));
@@ -323,16 +327,6 @@ class Bim3D {
     const post = (x, z) => this.cube(g, C.steel, x - 0.06, -0.35, z - 0.06, x + 0.06, 1.5, z + 0.06);
     for (let x = x0; x < x1; x += 4) for (const z of [z0, z1]) { post(x, z); for (const y of [0.5, 1.3]) this.cube(g, C.column, x, y, z - 0.03, Math.min(x + 4, x1), y + 0.08, z + 0.03); }
     for (let z = z0; z < z1; z += 2) for (const x of [x0, x1]) if (!gap(x, z) && !gap(x, z + 2)) { post(x, z); for (const y of [0.5, 1.3]) this.cube(g, C.column, x - 0.03, y, z, x + 0.03, y + 0.08, Math.min(z + 2, z1)); }
-    // trees around the fence (fixed pattern)
-    const rnd = (i) => { const v = Math.sin(i * 91.7) * 4375.5; return v - Math.floor(v); };
-    for (let i = 0; i < 150; i++) {
-      const side = i % 4, out = 5 + rnd(i) * 30, f = rnd(i + 500);
-      const x = side < 2 ? x0 - 20 + f * (x1 - x0 + 40) : side === 2 ? x0 - out : x1 + out, z = side === 0 ? z0 - out : side === 1 ? z1 + out : z0 - 20 + f * (z1 - z0 + 40);
-      if (m.gates.some((q) => Math.abs(z - q.z) < 7 && x < x0)) continue; // the way in stays clear
-      const s = 3 + rnd(i + 900) * 3.2;
-      this.put(g, "cyl", 0x9b8468, x, s * 0.15 - 0.4, z, 0.35, s * 0.4, 0.35);
-      if (i % 3) this.put(g, "ball", i % 2 ? 0x8fc79b : 0x79b787, x, s * 0.65, z, s * 0.8, s * 0.9, s * 0.8); else this.put(g, "cone", 0x5fa276, x, s * 0.8, z, s * 0.6, s * 1.3, s * 0.6);
-    }
     this.flush(g);
     // tower crane on its pad, jib kept clear of the building
     const pad = m.outside.find((o) => o.kind === "crane"), k = (this.crane = new THREE.Group()); this.scene.add(k);
@@ -392,7 +386,7 @@ class Bim3D {
       const d = g.userData.detail; d.visible = level == null || lv === level; // below the chosen level: just the shell
       g.userData.glass.visible = level == null || lv < level;
       g.userData.parapet.visible = lv === level;
-      g.traverse((o) => { if (o.isCSS2DObject) o.visible = level == null ? lv === 0 || o.element.classList.contains("level") : lv === level; });
+      g.traverse((o) => { if (o.isCSS2DObject) o.visible = level == null ? lv === 0 || o.element.classList.contains("level") || o.element.classList.contains("cam") : lv === level; });
     }
     this.site.traverse((o) => { if (o.isCSS2DObject) o.visible = !level; });
     this.crane.visible = !level;
@@ -525,7 +519,7 @@ class Bim3D {
     this.clearFocus();
     const cam = this.model.cameras.find((c) => c.id === id) || f.camera;
     const lv = cam.level;
-    this.setLevel(lv);
+    this.setLevel(lv); this.followList(lv);
     const sp = f.space, a = f.anchor;
     const tx = sp ? (sp.x0 + sp.x1) / 2 : a.x, tz = sp ? (sp.z0 + sp.z1) / 2 : a.z, ty = lv * this.model.floor_h + 1;
     const size = sp ? Math.max(sp.x1 - sp.x0, sp.z1 - sp.z0) : 10;
@@ -548,7 +542,7 @@ class Bim3D {
     const lv = Math.max(0, Math.floor(tgt.y / this.model.floor_h));
     this.clearFocus();
     if (fly) await this.home(true);
-    this.setLevel(lv === 0 ? null : lv);
+    this.setLevel(lv === 0 ? null : lv); this.followList(lv);
     if (r) this.drawRoute(r);
     if (fly) await this.flyTo(tgt.clone(), tgt.clone().add(new THREE.Vector3(-20, 25, 24)), 1900);
     this.dropPin(tgt.x, tgt.y, tgt.z, it ? STATUS[it.status] || 0x16a34a : 0x16a34a);
@@ -612,7 +606,15 @@ class Bim3D {
   toolbar() {
     const lv = this.root.querySelector(".bim-levels");
     lv.innerHTML = `<button data-lv="all" class="on">All</button>` + this.model.levels.map((l) => `<button data-lv="${l.level}">${esc(l.level === 0 ? "Ground" : "L" + l.level)}</button>`).join("");
-    lv.querySelectorAll("button").forEach((b) => (b.onclick = () => (b.dataset.lv === "all" ? this.home(true) : this.showLevel(+b.dataset.lv))));
+    lv.querySelectorAll("button").forEach((b) => (b.onclick = () => {
+      this.listLevel = b.dataset.lv === "all" ? null : +b.dataset.lv; this.renderList(); // the list follows the floor buttons
+      return this.listLevel == null ? this.home(true) : this.showLevel(this.listLevel);
+    }));
+    const side = this.root.querySelector(".bim-side"), bar = document.createElement("div");
+    bar.className = "bim-cams";
+    bar.innerHTML = `<div class="small muted">Cameras</div>` + this.model.cameras.map((c) => `<button data-cam="${esc(c.id)}">📷 ${esc(c.name.replace(/ camera\b/, ""))}</button>`).join("");
+    bar.querySelectorAll("button").forEach((b) => (b.onclick = () => this.showCamera(b.dataset.cam)));
+    side.prepend(bar);
     const q = this.root.querySelector(".bim-q");
     q.onkeydown = (e) => {
       if (e.key !== "Enter") return;
@@ -621,23 +623,27 @@ class Bim3D {
       if (hit) this.showItem(hit.id); else window.bimHooks?.say?.(`where is ${q.value.trim()}`);
     };
   }
+  followList(lv) { if (this.listLevel != null && this.listLevel !== lv) { this.listLevel = lv; this.renderList(); } } // keep a filtered list on the floor in view
   renderList() {
     const box = this.root.querySelector(".bim-list"); if (!box) return;
     const rank = { crit: 0, warn: 1, info: 2, ok: 3 };
-    const rows = [...this.items].sort((a, b) => (rank[a.status] ?? 4) - (rank[b.status] ?? 4));
+    const lv = this.listLevel ?? null, here = (i) => lv == null || (i.pos && Math.floor(i.pos.y / this.model.floor_h) === lv);
+    const shown = this.items.filter(here), head = box.previousElementSibling;
+    if (head) head.textContent = `Items on ${lv == null ? "site" : lv ? "Level " + lv : "the ground floor"} (${shown.length})`;
+    const rows = shown.sort((a, b) => (rank[a.status] ?? 4) - (rank[b.status] ?? 4));
     box.innerHTML = rows.map((i) => `<button class="bim-row" data-id="${esc(i.id)}"><span class="dot ${esc(i.status)}"></span><span class="t">${esc(i.title)}</span><span class="muted small">${esc(i.pos ? i.place_name : "not seen yet")}</span></button>`).join("");
     box.querySelectorAll(".bim-row").forEach((b) => (b.onclick = () => this.showItem(b.dataset.id)));
   }
 
   // Where labels would overlap, keep the more important one.
   declutter() {
-    const rank = (c) => (c.contains("you") ? 0 : c.contains("level") ? 1 : c.contains("store") || c.contains("plant") || c.contains("room") ? 2 : c.contains("rack") ? 4 : 3);
+    const rank = (c) => (c.contains("you") ? 0 : c.contains("level") ? 1 : c.contains("store") || c.contains("plant") || c.contains("room") ? 2 : c.contains("cam") ? 1.5 : c.contains("rack") ? 4 : 3);
     const els = [...this.labels.domElement.children].filter((e) => e.style.display !== "none");
     const box = els.map((e) => ({ e, r: e.getBoundingClientRect(), k: rank(e.classList) })).sort((a, b) => a.k - b.k);
     const kept = [];
     for (const b of box) {
       const hit = kept.some((r) => b.r.left < r.right + 3 && b.r.right + 3 > r.left && b.r.top < r.bottom + 2 && b.r.bottom + 2 > r.top);
-      b.e.style.opacity = hit ? "0" : "1";
+      b.e.style.opacity = hit ? "0" : "1"; b.e.style.visibility = hit ? "hidden" : "";
       if (!hit) kept.push(b.r);
     }
   }
