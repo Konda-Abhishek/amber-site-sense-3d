@@ -56,10 +56,13 @@ app.include_router(network.router)
 app.include_router(maps.router)
 app.include_router(bim.router)
 app.mount("/mcp", MCPAuth(mcp_app))  # bearer token (AMBER_MCP_TOKEN) or this machine only
+VIDEOS = ROOT / "videos"
+VIDEOS.mkdir(parents=True, exist_ok=True)
 app.mount("/web", StaticFiles(directory=ROOT / "web"), name="web")
 app.mount("/snapshots", StaticFiles(directory=SNAPSHOTS), name="snapshots")
 app.mount("/proof", StaticFiles(directory=PROOF), name="proof")
 app.mount("/output", StaticFiles(directory=OUTPUT), name="output")
+app.mount("/videos", StaticFiles(directory=VIDEOS), name="videos")
 
 
 @app.get("/", include_in_schema=False)
@@ -70,6 +73,11 @@ def index() -> FileResponse:
 @app.get("/s", include_in_schema=False)
 def sup_app() -> FileResponse:
     return FileResponse(ROOT / "web" / "s.html")
+
+
+@app.get("/v", include_in_schema=False)
+def voice_recorder() -> FileResponse:
+    return FileResponse(ROOT / "web" / "v.html")
 
 
 @app.get("/m", include_in_schema=False)

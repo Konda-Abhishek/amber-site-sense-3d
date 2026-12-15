@@ -66,5 +66,9 @@ def test_bim_api(site):
     d = c.get("/api/bim").json()
     assert d["model"]["spaces"] and isinstance(d["items"], list)
     assert c.get("/api/bim/focus", params={"camera": "CAM-HOIST-3"}).json()["camera"]["covers"] == "HOIST-L3"
+    assert c.get("/api/bim/focus", params={"camera": "CAM-GATE-1"}).json()["camera"]["video"] == "/videos/gate1_entrance.mp4"
+    assert next(g for g in d["model"]["gates"] if g["id"] == "GATE-1")["video"] == "/videos/gate1_entrance.mp4"
+    v = c.get("/videos/gate1_entrance.mp4")
+    assert v.status_code == 200 and v.headers["content-type"].startswith("video/mp4")
     assert c.get("/api/bim/route", params={"to": "L3-PR-01"}).json()["steps"][-1].startswith("Level 3 plant room")
     assert c.get("/api/bim/route", params={"to": "NOWHERE"}).status_code == 404

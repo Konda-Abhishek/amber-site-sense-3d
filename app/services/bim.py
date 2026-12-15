@@ -16,7 +16,7 @@ from typing import Any
 
 from app import display as dsp
 from app.services import sitemap
-from app.settings import cameras_cfg
+from app.settings import ROOT, cameras_cfg
 
 FLOOR_H = 4.2  # storey height
 SLAB = 0.3
@@ -186,8 +186,10 @@ def _model_cached(key: str) -> dict[str, Any]:
         _box("RECEIVING", "area", 0, road_x + 5, cz - 9.5, -3.0, cz - 3.6, "Receiving", h=0.08),
         _box("CRANE", "crane", 0, W + 3, D + 2, W + 11, D + 10, "Crane pad", h=0.25),
     ]
+    gate1_video = "/videos/gate1_entrance.mp4" if (ROOT / "videos" / "gate1_entrance.mp4").exists() else None
     gates = [
-        {"id": "GATE-1", "label": dsp.place("GATE-1"), "x": yx0, "z": round(yz0 + _r(rng, 6, 10), 1), "w": 7.0},
+        {"id": "GATE-1", "label": dsp.place("GATE-1"), "x": yx0, "z": round(yz0 + _r(rng, 6, 10), 1), "w": 7.0,
+         **({"video": gate1_video} if gate1_video else {})},
         {"id": "GATE-2", "label": dsp.place("GATE-2"), "x": yx0, "z": round(yz1 - _r(rng, 6, 10), 1), "w": 9.0},
     ]
     for g in gates:
@@ -239,9 +241,11 @@ def _cameras(anchors: dict[str, dict[str, Any]], gates: list[dict[str, Any]], ro
         else:
             a = anchors.get(f"L{lv}-CORR") or anchors["YARD"]
             covers, pos, look = f"L{lv}-CORR", (a["x"], a["y"] + 3, a["z"]), (a["x"] + 4, a["y"], a["z"])
+        gate_video = next((g.get("video") for g in gates if g["id"] == covers and g.get("video")), None)
         out.append({"id": cid, "name": dsp.camera_name(cid) if hasattr(dsp, "camera_name") else c["name"],
                     "level": lv, "kind": kind, "covers": covers, "covers_name": anchors.get(covers, {}).get("label", ""),
-                    "pos": [round(v, 2) for v in pos], "look": [round(v, 2) for v in look]})
+                    "pos": [round(v, 2) for v in pos], "look": [round(v, 2) for v in look],
+                    **({"video": gate_video} if gate_video else {})})
     return out
 
 

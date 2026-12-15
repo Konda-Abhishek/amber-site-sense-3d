@@ -387,6 +387,9 @@ table.kv td { padding: 4px 0; border-top: 0; font-size: 12px; word-break: break-
 .acard .chip.provider { background: #1F2B3D; color: var(--inverse-primary); }
 .acard .src-chip { cursor: pointer; border: 0; }
 .acard .a-chips { gap: 6px; }
+.acard .a-preview { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; margin: 0; padding: 8px 10px; border-radius: 8px; background: var(--obsidian-3); }
+.acard .a-preview dt { opacity: .7; }
+.acard .a-preview dd { margin: 0; font-weight: 600; }
 .bubble.thinking { opacity: .7; }
 .as-role { display: flex; gap: 6px; align-items: center; color: inherit; margin-top: 6px; }
 .as-role select { width: auto; padding: 4px 8px; font-size: 12px; }
@@ -471,6 +474,8 @@ table.kv td { padding: 4px 0; border-top: 0; font-size: 12px; word-break: break-
 .bim-label.level { background: var(--bim-green); color: #fff; border-color: var(--bim-green); font-size: 12px; }
 .bim-label.store, .bim-label.plant { border-color: var(--bim-green); }
 .bim-label.gate { background: #f0fdf4; }
+.bim-label.gate.clickable { pointer-events: auto; cursor: pointer; }
+.bim-label.gate.clickable:hover { border-color: var(--bim-green); background: #dcfce7; }
 .bim-label.rack { font-size: 10px; padding: 1px 6px; }
 .bim-label.you { background: #2563eb; color: #fff; border-color: #2563eb; }
 .bim-side { background: #f4fbf6; border: 1px solid #cfe8d6; border-radius: var(--r-xl); padding: 10px; overflow-y: auto; height: calc(100vh - 210px); min-height: 420px; }
@@ -490,7 +495,8 @@ table.kv td { padding: 4px 0; border-top: 0; font-size: 12px; word-break: break-
 .bim-pip { top: 12px; right: calc(250px + 24px); width: 300px; padding: 10px; }
 .bim-pip-frame { position: relative; }
 .bim-pip-frame .bim-play { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); box-shadow: 0 4px 14px rgba(0,0,0,.35); }
-.bim-pip img { width: 100%; border-radius: var(--r-md); margin: 6px 0; background: #0b0f0c; aspect-ratio: 16/9; object-fit: cover; }
+.bim-pip img, .bim-pip video { width: 100%; border-radius: var(--r-md); margin: 6px 0; background: #0b0f0c; aspect-ratio: 16/9; object-fit: cover; display: block; }
+.bim-pip-mode button { padding: 2px 8px; font-size: 11px; }
 .bim-steps { bottom: 12px; left: 12px; width: min(420px, calc(100% - 24px)); }
 .bim-steps ol { margin: 8px 0 0; padding-left: 20px; font-size: 13px; line-height: 20px; }
 .bim-steps select { padding: 3px 26px 3px 10px; font-size: 12px; }
@@ -506,3 +512,7 @@ table.kv td { padding: 4px 0; border-top: 0; font-size: 12px; word-break: break-
   .bim-pip { top: auto; bottom: 12px; }
 }
 .bim-card button.link { border: 0; background: none; padding: 0; color: #15803d; text-decoration: underline; font: inherit; cursor: pointer; }
+.recorder .talk { user-select: none; -webkit-user-select: none; touch-action: none; }
+.recorder .talk.on { outline: 3px solid var(--primary-2); }
+.acard .steps { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
+.acard .steps ol { margin: 4px 0 0; padding-left: 18px; display: grid; gap: 2px; }

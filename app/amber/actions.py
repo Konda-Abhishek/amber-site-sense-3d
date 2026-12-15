@@ -345,6 +345,316 @@ def notify_role(role: str, message: str, confirm: bool = False, actor: str | Non
                data={"alert_id": a.id, "routed_to": a.routed_to, "role_id": rid, "sent": True})
 
 
+# ------------------------------------------------------------------------------------------------ move request
+_SPOKEN_DIGITS = {"zero": "0", "oh": "0", "one": "1", "two": "2", "three": "3", "four": "4", "five": "5", "six": "6",
+                  "seven": "7", "eight": "8", "nine": "9"}
+
+
+def _spoken(text: str | None) -> str:
+    """Transcript words -> compact upper-case code: 'B V 2 4 0 1' -> 'BV2401', 'level two b three' -> 'L2B3'."""
+    s = (text or "").lower()
+    for w, d in _SPOKEN_DIGITS.items():
+        s = re.sub(rf"\b{w}\b", d, s)
+    s = re.sub(r"\b(?:level|floor)\b", "l", s)
+    s = re.sub(r"\b(?:the|box|carton|code|label|number|shelf|bay|rack)\b", " ", s)  # not 'a': shelves A1, A2
+    return re.sub(r"[^a-z0-9]", "", s).upper()
+
+
+def _move_carton(text: str | None) -> tuple[Carton | None, str]:
+    code = _spoken(text)
+    if code.startswith("KYC1"):
+        code = code[4:]
+    if not code:
+        return None, ""
+    with session() as s:
+        return s.exec(select(Carton).where(Carton.label_code == f"KYC1:{code}")).first(), code
+
+
+def _move_shelves(text: str | None) -> tuple[list[Any], str]:
+    """Shelves matching the words. Exact id first; 'B3' matches any level's B3; 'L2 B' or 'A' every shelf that fits.
+    More than one result means the caller must ask, never pick."""
+    from app.models import Shelf
+
+    q = _spoken(text)
+    if not q:
+        return [], ""
+    with session() as s:
+        shelves = list(s.exec(select(Shelf).order_by(Shelf.id)).all())
+    key = {sh.id: re.sub(r"[^A-Z0-9]", "", sh.id.upper()) for sh in shelves}
+    hits = [sh for sh in shelves if key[sh.id] == q]
+    if not hits:
+        leveled = re.match(r"L\d", q) is not None  # 'L2B' vs a bare 'B3' / 'A' (any level)
+        part = {i: (k if leveled else re.sub(r"^L\d+", "", k)) for i, k in key.items()}
+        hits = [sh for sh in shelves if part[sh.id] == q] or [sh for sh in shelves if part[sh.id].startswith(q)]
+    return hits, q
+
+
+MOVE = re.compile(r"^(?:please\s+|can you\s+|could you\s+)?(?:move|shift|relocate)\s+(.*?)[\s.!?]*$")
+
+
+FILLER = re.compile(r"^(?:(?:um+|uh+|erm|so|ok(?:ay)?|hey|amber)[\s,]+)+")
+
+
+def parse_move(text: str, loose: bool = False) -> tuple[str, str] | None:
+    """'move box BV2401 to shelf L2-B3' -> ('box bv2401', 'shelf l2-b3'); None if it is not a move. Either part may
+    be '' (the tool then asks for it). `loose` (spoken instructions): leading 'um/uh/okay' is ignored and any
+    sentence starting with 'move' counts, so a mis-heard box or shelf is checked and rejected, never sent as-is."""
+    low = FILLER.sub("", (text or "").strip().lower())
+    m = MOVE.match(low)
+    if not m or not loose and not (re.search(r"(?:KYC1:)?[A-Z]{2}\d{4}", low.upper()) or re.search(r"\b(box|carton|shelf)\b", low)):
+        return None
+    parts = re.split(r"(?:^|\s+)(?:to|onto|into)\s+", m.group(1), maxsplit=1)
+    return parts[0], (parts[1] if len(parts) > 1 else "")
+
+
+def _sent_alert(key: str) -> Any:
+    """The alert already raised for this confirmation (repeat taps must not send twice), else None."""
+    from app.models import Alert as AlertRow
+
+    with session() as s:
+        return s.exec(select(AlertRow).where(AlertRow.dedup_key == key)).first()
+
+
+def request_move(carton: str = "", shelf: str = "", confirm: bool = False, request_id: str | None = None,
+                 to: str | None = None, actor: str | None = None) -> Envelope:
+    """Ask the target shelf's supervisor to move a box ('move box BV2401 to shelf L2-B3'). A request only: it never
+    changes the box's records. Two-step: the first call previews box, shelf and supervisor; nothing is sent until a
+    second call with confirm=true after the person taps Confirm."""
+    import uuid
+
+    from app.alerts import routing
+    from app.alerts import service as alerts
+
+    t0 = time.perf_counter()
+    c, code = _move_carton(carton)
+    hits, q = _move_shelves(shelf)
+    say_box = "Say the box code, e.g. 'move box BV2401 to shelf L2-B3'."
+    if not code:
+        return env("needs_human", "Which box should be moved?", confidence=0.0, started=t0, human_action=say_box,
+                   data={"shelf": hits[0].id if len(hits) == 1 else None})
+    if c is None:
+        return env("unmatched", f"Box {code} is not in Kaya's records. Nothing was sent.", confidence=0.0, started=t0,
+                   human_action="Check the code on the box label.", data={"carton": code})
+    box = c.label_code.split(":", 1)[1]
+    if not q:
+        return env("needs_human", f"Which shelf should {box} go to?", confidence=0.0, started=t0,
+                   human_action="Say the shelf, e.g. 'shelf L2-B3'.", data={"carton": box})
+    if not hits:
+        return env("unmatched", f"There is no shelf {re.sub(r'^(?:the )?shelf ', '', shelf.strip(), flags=re.I).upper() or q}. Nothing was sent.", confidence=0.0, started=t0,
+                   human_action="Say a shelf on the map, e.g. L2-B3.", data={"carton": box, "shelf_query": q})
+    if len(hits) > 1:
+        return env("needs_human", f"Which shelf? {'; '.join(h.id for h in hits)}.", confidence=0.0, started=t0,
+                   human_action="Pick one shelf.",
+                   data={"carton": box, "choices": [R.choice(f"{h.id} ({h.display_name or h.id})",
+                                                             f"move box {box} to shelf {h.id}")
+                                                    for h in hits]})
+    sh = hits[0]
+    zone = routing.zone_for_level(sh.level)
+    rid = routing.primary_for_zone(zone)
+    if not rid:
+        return env("needs_human", f"No supervisor is set up for {dsp.level(sh.level)}. Nothing was sent.", confidence=0.0,
+                   started=t0, human_action="Message the logistics lead instead.", data={"carton": box, "shelf": sh.id})
+    srcs = [{"type": "carton_label", "id": c.label_code, "ref": c.item_name},
+            {"type": "shelf", "id": sh.id, "ref": sh.display_name or sh.id},
+            {"type": "role", "id": rid, "ref": f"{dsp.role(rid)} (supervisor for {zone}, config/zones.yaml)"}]
+    view = {"carton": box, "item": dsp.item(c), "shelf": sh.id, "shelf_name": sh.display_name or sh.id,
+            "role_id": rid, "role": dsp.role(rid), "zone_id": zone}
+    if not confirm:
+        rq = uuid.uuid4().hex[:12]  # always fresh: a preview can never reuse (or skip) another one's confirmation
+        return env("needs_human", f"Ask the {dsp.role(rid)} to move box {box} ({dsp.item(c)}) to {view['shelf_name']}? "
+                                  f"This is a request, not proof it moved. Tap Confirm to send.",
+                   confidence=1.0, started=t0, sources=srcs, human_action="Confirm sending this move request.",
+                   data={**view, "needs_confirmation": True,
+                         "preview_fields": [["Box", f"{box} · {dsp.item(c)}"],
+                                            ["To shelf", f"{sh.id} ({view['shelf_name']})"],
+                                            ["Send to", f"{dsp.role(rid)} ({rid})"]],
+                         "confirm_call": {"tool": "request_move", "args": {"carton": box, "shelf": sh.id, "to": rid,
+                                                                           "request_id": rq, "confirm": True}}})
+    if not request_id:
+        return env("needs_human", "Preview the move request first; nothing was sent.", confidence=0.0, started=t0,
+                   human_action="Ask Amber again and tap Confirm on the preview.", data=view)
+    if to and to != rid:
+        return env("needs_human", f"The supervisor for {view['shelf_name']} is now the {dsp.role(rid)}, not the "
+                                  f"{dsp.role(to)}. Nothing was sent.", confidence=1.0, started=t0, sources=srcs,
+                   human_action="Ask again to preview the new recipient.", data=view)
+    key = f"move_request:{request_id}"
+    from app.db import write_lock
+
+    who = actor or ctx.actor()
+    with write_lock:  # re-entrant: raise_alert takes it too; makes check-then-create one step
+        dup = _sent_alert(key)
+        if dup:
+            return env("ok", f"Already sent to the {dsp.role(rid)} (alert #{dup.id}); not sent again.", confidence=1.0,
+                       started=t0, sources=[*srcs, {"type": "alert", "id": f"ALERT-{dup.id}", "ref": "move_request"}],
+                       data={**view, "alert_id": dup.id, "routed_to": dup.routed_to, "sent": False, "duplicate": True})
+        body = env("needs_human", f"Move request: box {box} to {sh.id}. Requested by {dsp.role(who)} via Amber; "
+                                  f"not confirmed moved.", confidence=1.0, sources=srcs,
+                   human_action="Move the box (or reply why not), then resolve.",
+                   data={**view, "requested_by": who, "request_id": request_id})
+        a = alerts.raise_alert("move_request", f"[move request via Amber from {who}] Move {box} to {sh.id}",
+                               envelope=body, dedup_key=key, zone_ids=[zone], origin="amber", created_by=who,
+                               severity="warning")
+    srcs.append({"type": "alert", "id": f"ALERT-{a.id}", "ref": f"move_request -> {', '.join(a.routed_to)}"})
+    return env("ok", f"Move request sent to the {dsp.role(rid)}: box {box} to {view['shelf_name']}.", confidence=1.0,
+               started=t0, sources=srcs, data={**view, "alert_id": a.id, "routed_to": a.routed_to, "sent": True})
+
+
+def move_done(alert_id: int, actor: str, note: str | None = None) -> Envelope:
+    """A supervisor says a move request was done ('Done, box moved'): record the box on the requested shelf as a
+    person-confirmed sighting (same as 'found it / moved it here' on the map, so the normal carton rules run) and
+    resolve the alert. The box's planned destination is not changed. Plain 'Resolve' never touches the box."""
+    from app.alerts import service as alerts
+    from app.db import write_lock
+    from app.services import sitemap
+
+    t0 = time.perf_counter()
+    with write_lock:  # one tap at a time: a second tap finds it resolved and changes nothing
+        a, _ = alerts.get(alert_id)
+        if a is None or a.type != "move_request":
+            return env("unmatched", f"Alert #{alert_id} is not a move request.", confidence=0.0, started=t0,
+                       human_action="Use Resolve for other alerts.")
+        d = (a.envelope or {}).get("data") or {}
+        box, shelf = d.get("carton"), d.get("shelf")
+        if a.status == "resolved":
+            return env("ok", f"Already resolved; box {box} was not changed again.", confidence=1.0, started=t0,
+                       sources=[{"type": "alert", "id": f"ALERT-{a.id}", "ref": f"resolved: {a.resolved_note or ''}"}],
+                       data={"alert_id": a.id, "carton": box, "shelf": shelf, "updated": False})
+        e = sitemap.found(box or "", shelf or "", actor)
+        if e.status in ("unmatched", "error") or (e.status == "needs_human" and not e.data.get("carton")):
+            return env(e.status, f"Couldn't record box {box} on {shelf}: {e.answer} The request is still open.",
+                       confidence=0.0, started=t0, human_action="Check the box and shelf, or use Resolve with a note.",
+                       data={"alert_id": a.id, "carton": box, "shelf": shelf, "updated": False})
+        msg = f"Done: box {box} moved to {shelf} (confirmed by {actor})" + (f". {note.strip()}" if (note or "").strip() else "")
+        alerts.resolve(a.id, actor, msg)
+    return env("ok", f"Box {box} is now recorded on {shelf}; move request resolved.", confidence=1.0, started=t0,
+               sources=[*e.sources, {"type": "alert", "id": f"ALERT-{a.id}", "ref": "move_request resolved"}],
+               data={"alert_id": a.id, "carton": box, "shelf": shelf, "updated": True, "carton_check": e.answer})
+
+
+# ------------------------------------------------------------------------------------------------ spoken instructions
+MAX_INSTRUCTION = 500
+
+
+def _instruction_level(text: str) -> int | None:
+    """The level an instruction is about: a shelf ('L2-B3'), 'level 2' / 'floor two' / 'L2', or the gates."""
+    low = (text or "").lower()
+    for w, d in _SPOKEN_DIGITS.items():
+        low = re.sub(rf"\b{w}\b", d, low)
+    m = re.search(r"\bl\s*(\d)\s*-?\s*[ab]\s*\d\b", low) or re.search(r"\b(?:level|floor)\s*(\d)\b", low) \
+        or re.search(r"\bl(\d)\b", low)
+    if m:
+        return int(m.group(1))
+    if re.search(r"\b(gate|gates|yard|laydown)\b", low):
+        return 0
+    return None
+
+
+def _supervisor_choices(text: str) -> list[dict[str, Any]]:
+    from app.alerts import routing
+    from app.settings import zones_cfg
+
+    out = []
+    for z in zones_cfg()["zones"]:
+        rid = routing.primary_for_zone(z)
+        if rid and rid not in [c["role_id"] for c in out]:
+            out.append(R.choice(f"{dsp.role(rid)} ({rid})", f"tell the {dsp.role(rid).lower()}: {text}", role_id=rid))
+    return out
+
+
+def flag_instruction(text: str = "", to: str | None = None, confirm: bool = False, request_id: str | None = None,
+                     actor: str | None = None) -> Envelope:
+    """Flag a spoken (or typed) instruction to a supervisor, e.g. from the hold-to-talk recorder. A move ('move box
+    BV2401 to shelf L2-B3') becomes a move request; anything else goes as an instruction to the supervisor of the
+    level it mentions (or the asker's level, or `to`). Two-step: the first call previews the words heard and the
+    recipient; nothing is sent until a second call with confirm=true after the person taps Confirm."""
+    import uuid
+
+    from app.alerts import routing
+    from app.alerts import service as alerts
+
+    t0 = time.perf_counter()
+    words = " ".join((text or "").split())[:MAX_INSTRUCTION]
+    if not words:
+        return env("needs_human", "I didn't catch anything. Nothing was sent.", confidence=0.0, started=t0,
+                   human_action="Hold the button and speak again, or type the instruction.")
+    mv = parse_move(words, loose=True)
+    if mv and not confirm:  # a move keeps its own checks (real box, real shelf, that shelf's supervisor)
+        e = request_move(carton=mv[0], shelf=mv[1])
+        e.data["heard"] = words
+        if e.data.get("preview_fields"):
+            e.data["preview_fields"] = [["Heard", f"“{words}”"], *e.data["preview_fields"]]
+        return e
+    if to:
+        rid = R.resolve_role(to)
+        if rid is None:
+            return env("unmatched", f"No supervisor called '{to}'. Nothing was sent.", confidence=0.0, started=t0,
+                       human_action="Pick who should get it.", data={"heard": words, "choices": _supervisor_choices(words)})
+        how = "chosen"
+    else:
+        lv = _instruction_level(words)
+        how = "level mentioned"
+        if lv is None:
+            lv, how = ctx.current().get("level"), "your level"
+        rid = routing.primary_for_zone(routing.zone_for_level(lv)) if lv is not None else None
+        if rid is None:
+            return env("needs_human", f"Who should get this: “{words}”?", confidence=0.0, started=t0,
+                       human_action="Pick a supervisor, or say the level or shelf.",
+                       data={"heard": words, "choices": _supervisor_choices(words)})
+    now_rid = routing.on_shift_or_backup(rid)
+    srcs = [{"type": "role", "id": now_rid, "ref": f"{dsp.role(now_rid)} ({how}; config/zones.yaml)"}]
+    view = {"heard": words, "role_id": now_rid, "role": dsp.role(now_rid)}
+    if not confirm:
+        rq = uuid.uuid4().hex[:12]  # always fresh: a preview can never reuse (or skip) another one's confirmation
+        return env("needs_human", f"Send to the {dsp.role(now_rid)}: “{words}”? Tap Confirm to send.", confidence=1.0,
+                   started=t0, sources=srcs, human_action="Check the words, then confirm sending.",
+                   data={**view, "needs_confirmation": True,
+                         "preview_fields": [["Heard", f"“{words}”"], ["Send to", f"{dsp.role(now_rid)} ({now_rid})"]],
+                         "confirm_call": {"tool": "flag_instruction", "args": {"text": words, "to": now_rid,
+                                                                               "request_id": rq, "confirm": True}}})
+    if not request_id or not to:
+        return env("needs_human", "Preview the instruction first; nothing was sent.", confidence=0.0, started=t0,
+                   human_action="Speak it again and tap Confirm on the preview.", data=view)
+    if now_rid != rid:
+        return env("needs_human", f"The {dsp.role(rid)} is off shift; it would go to the {dsp.role(now_rid)}. "
+                                  f"Nothing was sent.", confidence=1.0, started=t0, sources=srcs,
+                   human_action="Preview again to send it to the new recipient.", data=view)
+    from app.db import write_lock
+
+    key, who = f"instruction:{request_id}", actor or ctx.actor()
+    zone = ctx.role_info(rid).get("zone")
+    with write_lock:
+        dup = _sent_alert(key)
+        if dup:
+            return env("ok", f"Already sent to the {dsp.role(rid)} (alert #{dup.id}); not sent again.", confidence=1.0,
+                       started=t0, sources=srcs, data={**view, "alert_id": dup.id, "routed_to": dup.routed_to,
+                                                         "sent": False, "duplicate": True})
+        body = env("needs_human", f"Instruction from {dsp.role(who)}: {words}", confidence=1.0, sources=srcs,
+                   human_action="Do it (or reply why not), then resolve.",
+                   data={**view, "requested_by": who, "request_id": request_id})
+        a = alerts.raise_alert("instruction", f"[instruction via Amber from {who}] {words}", envelope=body,
+                               dedup_key=key, zone_ids=[zone], extra_roles=[rid], origin="amber", created_by=who,
+                               severity="warning")
+    srcs.append({"type": "alert", "id": f"ALERT-{a.id}", "ref": f"instruction -> {', '.join(a.routed_to)}"})
+    return env("ok", f"Sent to the {dsp.role(rid)}.", confidence=1.0, started=t0, sources=srcs,
+               data={**view, "alert_id": a.id, "routed_to": a.routed_to, "sent": True})
+
+
+def record_instruction(to: str | None = None) -> Envelope:
+    """Open the hold-to-talk recorder so a person can speak an instruction for a supervisor. Speech is turned into
+    text on their device; they see the words and the recipient and tap Confirm before anything is sent. MCP clients
+    get data.links.record, a page to open on a phone or laptop."""
+    t0 = time.perf_counter()
+    rid = R.resolve_role(to) if to else None
+    if to and rid is None:
+        return env("unmatched", f"No supervisor called '{to}'.", confidence=0.0, started=t0,
+                   human_action="Pick who should get it.", data={"choices": _supervisor_choices("")})
+    link = "/v" + (f"?to={rid}" if rid else "")
+    who = f" for the {dsp.role(rid)}" if rid else ""
+    return env("ok", f"Recorder open{who}: hold the button and speak. You'll see the words before anything is sent.",
+               confidence=1.0, started=t0, sources=[{"type": "page", "id": "recorder", "ref": link}],
+               data={"to": rid, "ui_action": {"type": "record_instruction", "to": rid}, "links": {"record": link}})
+
+
 # ------------------------------------------------------------------------------------------------ vague questions
 PLACE_WORDS = [(r"\bhoist|lift\b", "hoist"), (r"\bgate ?1|north gate\b", "GATE-1"), (r"\bgate ?2|south gate\b", "GATE-2"),
                (r"\bplant room\b", "room"), (r"\bshelf ?(b\d|a\d)\b", "shelf"), (r"\b(store|aisle|racking)\b", "aisle")]

@@ -5,6 +5,7 @@ import json
 import os
 from typing import Any
 
+from app.amber import harness as H
 from app.amber import tools as T
 from app.amber.base import SYSTEM, AmberProvider
 from app.envelope import Envelope
@@ -38,14 +39,10 @@ class AnthropicProvider(AmberProvider):
 
         messages: list[dict[str, Any]] = []
         for h in (history or [])[-ctx.MAX_TURNS:]:
-            said = h.get("reply", "") + (f"
-[choices offered: {'; '.join(c['label'] for c in h['choices'])}]"
+            said = h.get("reply", "") + (f"\n[choices offered: {'; '.join(c['label'] for c in h['choices'])}]"
                                          if h.get("choices") else "")
             messages += [{"role": "user", "content": h.get("user", "") or "-"}, {"role": "assistant", "content": said or "-"}]
-        messages.append({"role": "user", "content": f"[context]
-{ctx.block(context)}
-[/context]
-{text}"})
+        messages.append({"role": "user", "content": f"[context]\n{ctx.block(context)}\n[/context]\n{text}"})
         envs: list[Envelope] = []
         tin = tout = 0
         reply = ""
@@ -63,9 +60,8 @@ class AnthropicProvider(AmberProvider):
                 break
             results = []
             for b in uses:
-                args = b.input if isinstance(b.input, dict) else json.loads(b.input or "{}")
-                if b.name in T.WRITE_TOOLS:
-                    args["confirm"] = False  # writes from chat always need a human's second step
+                raw = b.input if isinstance(b.input, dict) else json.loads(b.input or "{}")
+                args = H.write_args(b.name, raw, T.WRITE_TOOLS)  # one guard: a model never confirms a write
                 e = T.call(b.name, args)
                 envs.append(e)
                 results.append({"type": "tool_result", "tool_use_id": b.id, "content": e.model_dump_json()})

@@ -1,9 +1,9 @@
 // Dashboard (/)
-const ALERT_TYPES = ["vehicle_arrived", "vehicle_wrong_gate", "vehicle_early", "vehicle_needs_confirm", "vehicle_not_arrived", "vehicle_cannot_determine", "unexpected_vehicle", "left_without_unloading", "wrong_floor", "wrong_shelf", "carton_not_arrived", "short_delivery", "damaged", "count_mismatch", "unidentified_object", "serial_mismatch", "wrong_room", "slot_conflict", "supervisor_report", "amber_message", "item_not_here"];
+const ALERT_TYPES = ["vehicle_arrived", "vehicle_wrong_gate", "vehicle_early", "vehicle_needs_confirm", "vehicle_not_arrived", "vehicle_cannot_determine", "unexpected_vehicle", "left_without_unloading", "wrong_floor", "wrong_shelf", "carton_not_arrived", "short_delivery", "damaged", "count_mismatch", "unidentified_object", "serial_mismatch", "wrong_room", "slot_conflict", "supervisor_report", "amber_message", "move_request", "instruction", "item_not_here"];
 let current = store("tab") || "live";
 const lights = {};
 
-const TITLES = { live: "Overview", deliveries: "Deliveries", gates: "Gates", alerts: "Alerts", cartons: "Cartons", equipment: "Equipment", receive: "Receive", map: "Find it", bim: "3D site", find: "Find", supervisors: "Supervisors" };
+const TITLES = { live: "Overview", deliveries: "Deliveries", gates: "Gates", alerts: "Alerts", cartons: "Cartons", equipment: "Equipment", receive: "Receive", map: "Find it", bim: "3D site", find: "Find", supervisors: "Supervisors", record: "Recording" };
 function show(tab) {
   if (!TITLES[tab]) tab = "live";
   if (tab === "deliveries" && !NARROW.matches) tab = "live";
@@ -15,6 +15,10 @@ function show(tab) {
   refresh();
 }
 $$("#tabs button").forEach((b) => (b.onclick = () => show(b.dataset.tab)));
+// Recording tab: hold-to-talk instruction for a supervisor (speech-to-text in the browser; Confirm before sending).
+if (store("amber.recrole")) $("#rec-who").value = store("amber.recrole");
+$("#rec-who").onchange = () => store("amber.recrole", $("#rec-who").value);
+voiceRecorder($("#rec"), { role: () => $("#rec-who").value });
 
 async function refresh() {
   try {
@@ -336,14 +340,17 @@ async function alertsTab() {
   if ($("#f-all").checked) p.set("all", "true");
   const { alerts } = await api(`/api/alerts?${p}`);
   $("#alerts").innerHTML = alerts.map((a) => alertCard(a, a.status === "resolved" ? "" :
-    `<button data-act="ack" data-id="${a.id}">Acknowledge</button><button data-act="resolve" data-id="${a.id}">Resolve</button>`)).join("") || '<p class="muted">No alerts.</p>';
+    `<button data-act="ack" data-id="${a.id}">Acknowledge</button>${a.type === "move_request" ? `<button class="primary" data-act="moved" data-id="${a.id}">Done, box moved</button>` : ""}<button data-act="resolve" data-id="${a.id}">Resolve</button>`)).join("") || '<p class="muted">No alerts.</p>';
   $$("#alerts .card.alert").forEach((c) => {
     c.classList.toggle("sel", String(selectedAlert) === c.dataset.id);
     c.onclick = (ev) => { if (ev.target.closest("button,summary,a")) return; selectedAlert = selectedAlert === +c.dataset.id ? null : +c.dataset.id; $$("#alerts .card.alert").forEach((x) => x.classList.toggle("sel", String(selectedAlert) === x.dataset.id)); };
   });
   $$("#alerts button[data-act]").forEach((b) => (b.onclick = async () => {
-    const note = b.dataset.act === "resolve" ? prompt("Resolution note") : null;
-    await api(`/api/alerts/${b.dataset.id}/${b.dataset.act}`, { json: { actor: "DASHBOARD", note } }); alertsTab();
+    const note = b.dataset.act === "resolve" ? prompt("Resolution note") : b.dataset.act === "moved" ? (prompt("Note (optional)") || null) : null;
+    b.disabled = true;
+    const r = await api(`/api/alerts/${b.dataset.id}/${b.dataset.act}`, { json: { actor: "DASHBOARD", note } });
+    if (b.dataset.act === "moved") toast({ type: "moved", severity: r.status === "ok" ? "info" : "warning", display: { headline: r.answer } });
+    alertsTab();
   }));
 }
 
@@ -528,6 +535,9 @@ async function runAction(u) {
     if ((u.pin_ids || []).length) { open3d({ items: u.pin_ids }); return; } // "where is the box": 3D fly-in + route
     show("map");
     await siteMap.load(u.level ?? null, { pins: u.pin_ids || [], place: u.place });
+  } else if (u.type === "record_instruction") { // Amber: "record an instruction" -> the Recording tab
+    voiceRecorder($("#rec"), { role: () => $("#rec-who").value, to: u.to || null });
+    show("record");
   }
 }
 function openClipDrawer(clip, title) {

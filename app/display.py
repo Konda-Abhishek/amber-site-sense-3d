@@ -417,6 +417,13 @@ def alert_message(a: Any, n: Names | None = None) -> dict[str, str]:
         who, note = (m.group(1), m.group(2)) if m else (a.created_by, a.message)
         h = f"Message from {role(who) if who != 'amber' else 'Amber'}."
         line = (note or "").strip()
+    elif t == "move_request":
+        h = f"Move request: box {data.get('carton', '?')} to {place(data.get('shelf'), n) or data.get('shelf', '?')}."
+        line = (f"{data.get('item') or 'Box'}. Asked by {role(a.created_by)} via Amber at {at}. "
+                "Not confirmed moved yet: move it, then resolve.")
+    elif t == "instruction":
+        h = f"Instruction from {role(a.created_by)}."
+        line = f"“{data.get('heard') or a.message}” (via Amber at {at}). Not done yet: do it, then resolve."
     elif t == "item_not_here" and c:
         h = f"{things} not where the map shows."
         line = f"{role(a.created_by)} looked at {time12(a.created_at)} and couldn't find {_pron(things).lower() if _pron(things) == 'It' else 'them'}. Check {place(c.last_seen_shelf_id, n) if c.last_seen_shelf_id else level(c.last_seen_level if c.last_seen_level is not None else c.dest_level)}."

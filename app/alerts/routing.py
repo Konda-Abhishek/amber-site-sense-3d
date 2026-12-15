@@ -15,7 +15,7 @@ SEVERITY = {
     "count_mismatch": "info", "unidentified_object": "info", "serial_mismatch": "warning",
     "wrong_room": "critical", "slot_conflict": "warning", "supervisor_report": "warning",
     "put_away_confirmed": "info", "carton_cannot_determine": "info",
-    "amber_message": "warning", "item_not_here": "info",
+    "amber_message": "warning", "item_not_here": "info", "move_request": "warning", "instruction": "warning",
 }
 
 

@@ -14,6 +14,7 @@ from abc import ABC, abstractmethod
 from typing import Any
 
 from app.amber import context as ctx
+from app.amber import harness
 from app.envelope import Envelope, Source, env
 
 SYSTEM = """You are Amber, Kaya's construction-site assistant. You see the site only through tools (cameras, Kaya
@@ -30,12 +31,18 @@ Rules:
     unacknowledged alerts older than 10 min, trucks waiting, items not put away after 2 h, and a do-first list).
   * vague item/delivery/supplier questions ("did the ferguson stuff come", "that box near the hoist") -> search_everything.
   * "what happened to X", "where has X been" -> item_history. "why this alert", "explain this" -> explain_alert.
+  * "find the AHU damper kit", "look for X", "I can't find box DM0401", "can a camera see it" -> find_item
+    (checks the delivery and receipt first, then sightings and cameras, then the next places; never say a
+    camera confirmed a shelf, and never say a box is missing because it was not scanned).
   * where is X -> find_material; light/blink a shelf -> locate; show on the map -> show_on_map.
+  * "move box BV2401 to shelf L2-B3" -> request_move(carton, shelf), with the words as said. It only asks the
+    shelf's supervisor; never say the box was moved.
+  * "record an instruction", "I want to flag something to the supervisor" -> record_instruction (opens the mic).
 - Act when it is safe: opening a camera, playing a clip, filtering a screen, showing the map, blinking a shelf
   light are safe, so just do them (open_camera, play_clip, camera_control, filter_view, show_on_map, locate).
   "only level 3 alerts" -> filter_view(tab=alerts, filters={level: 3}).
   Pass camera words exactly as said ("cctv 2", "hoist cam") - the tool resolves them.
-- Writes (notify_role, post_supervisor_alert, report_damage, confirm_vehicle_match) are never done by you: call them
+- Writes (notify_role, request_move, flag_instruction, post_supervisor_alert, report_damage, confirm_vehicle_match) are never done by you: call them
   once with confirm=false; the person taps Confirm. Say "Tap Confirm to send."
 - "here" / "my level" = the asker's level from the context block. "this" = the current selection.
 - If a tool returns choices, ask which one in one sentence; do not pick for them. For follow-ups like
@@ -61,7 +68,7 @@ def _card(envs: list[Envelope]) -> dict[str, Any]:
         if d.get("choices"):
             choices = d["choices"]
         if d.get("needs_confirmation") and d.get("confirm_call"):
-            confirm = {**d["confirm_call"], "preview": e.answer}
+            confirm = {**d["confirm_call"], "preview": e.answer, "fields": d.get("preview_fields")}
         elif d.get("needs_confirmation"):
             confirm = {"preview": e.answer, "tool": None}
         clip = d.get("clip") or clip
@@ -75,13 +82,14 @@ def combine(text: str, reply: str, envs: list[Envelope], usage: dict[str, Any], 
     """Wrap Amber's reply in an envelope: status/confidence from the tools, sources = union of tool sources."""
     card = _card(envs)
     if not envs:
-        out = env("unmatched", reply or "I can't answer that from the project records.", confidence=0.0,
-                  human_action="Rephrase with a carton code, delivery id, plate or item name.",
-                  data={"question": text, "tool_calls": [], **card},
+        status, human, outcome, reason = harness.decide([], card)
+        out = env(status, reply or "I can't answer that from the project records.", confidence=0.0,
+                  human_action=human,
+                  data={"question": text, "tool_calls": [], "outcome": outcome, "outcome_reason": reason, **card},
                   models=usage.get("models", ["amber-offline"]), started=started, cost_usd=usage.get("cost_usd", 0.0))
         _usage(out, usage)
         return out
-    worst = min(envs, key=lambda e: {"error": 0, "unmatched": 1, "needs_human": 2, "ok": 3}[e.status])
+    worst = harness.worst(envs)
     srcs: list[Source] = []
     seen = set()
     for e in envs:
@@ -90,17 +98,12 @@ def combine(text: str, reply: str, envs: list[Envelope], usage: dict[str, Any], 
             if k not in seen:
                 seen.add(k)
                 srcs.append(s)
-    status = worst.status
-    if status == "ok" and not srcs:
-        status = "needs_human"
+    status, human, outcome, reason = harness.decide(envs, card, has_sources=bool(srcs))
     models = list(dict.fromkeys([*usage.get("models", []), *[m for e in envs for m in e.model_info.models]]))
-    human = worst.human_action or ("Check the tool result." if status != "ok" else None)
-    if card["confirm"] and status == "needs_human":
-        human = "Tap Confirm to do it, or ignore to cancel."
     out = env(status, reply or worst.answer, confidence=min(e.confidence for e in envs), sources=srcs,
               human_action=human, started=started, cost_usd=usage.get("cost_usd", 0.0), models=models,
               data={"question": text, "tool_calls": [e.model_dump() for e in envs],
-                    "tools": [_tool_name(e) for e in envs], **card})
+                    "tools": [_tool_name(e) for e in envs], "outcome": outcome, "outcome_reason": reason, **card})
     _usage(out, usage)
     return out
 
@@ -176,6 +179,7 @@ def ask(text: str, provider: AmberProvider | None = None, role: str | None = Non
         out.data["context"] = {k: c.get(k) for k in ("role", "level", "zone", "tab", "selected_alert_id", "selected_camera")}
         ctx.remember(history_id, {"user": text, "reply": out.answer, "tools": out.data.get("tools", []),
                                   "choices": out.data.get("choices"), "status": out.status})
+        harness.record_turn(harness.turn(out, role=role))
         return out
     finally:
         ctx.reset(token)

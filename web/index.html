@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700&family=Red+Hat+Mono:wght@500&display=swap">
-<link rel="stylesheet" href="/web/styles.css">
+<link rel="stylesheet" href="/web/styles.css?v=2">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -50,6 +50,7 @@
       <button data-tab="map" title="Find it map" aria-label="Find it map"><svg><use href="#i-map"/></svg></button>
       <button data-tab="find" title="Find" aria-label="Find"><svg><use href="#i-search"/></svg></button>
       <button data-tab="supervisors" title="Supervisors" aria-label="Supervisors"><svg><use href="#i-users"/></svg></button>
+      <button data-tab="record" title="Recording" aria-label="Recording"><svg><use href="#i-mic"/></svg></button>
     </nav>
     <div class="rail-foot"><button id="reset" title="Reset demo: re-seed the sample project" aria-label="Reset demo"><svg><use href="#i-reset"/></svg></button></div>
   </aside>
@@ -193,6 +194,13 @@
           <div class="table-wrap"><table><thead><tr><th>Role</th><th>Zones</th><th>On shift</th><th>Backup</th><th>Open</th><th>Acked</th><th class="hide-sm">Escalations</th><th class="hide-sm">Median time-to-ack</th></tr></thead><tbody id="sups"></tbody></table></div>
           <p class="muted small" style="margin-top:12px">Synthetic roles only (no real names).</p>
         </section>
+        <section id="tab-record" class="hidden">
+          <div class="section-head"><h2>Speak an instruction</h2>
+            <label class="row muted small" for="rec-who">I am <select id="rec-who" style="width:auto"><option>RCV-01</option><option>SUP-GATE</option><option>SUP-L2</option><option>SUP-L3</option><option>SUP-L4</option><option>LEAD-LOG</option></select></label>
+          </div>
+          <p class="muted">Hold the button and say what a supervisor should do, e.g. “Move box BV2401 to shelf L2-B3” or “Level 3 hoist is blocked, clear it before 4”. You'll see the words and who gets them before anything is sent. Sent flags show up under the bell.</p>
+          <div class="card" id="rec"></div>
+        </section>
       </main>
 
       <aside class="amber" aria-label="Ask Amber">
@@ -215,6 +223,6 @@
 <script src="/web/common.js"></script>
 <script src="/web/map.js"></script>
 <script src="/web/app.js"></script>
-<script type="module" src="/web/bim.js"></script>
+<script type="module" src="/web/bim.js?v=2"></script>
 </body>
 </html>

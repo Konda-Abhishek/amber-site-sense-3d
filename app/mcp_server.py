@@ -25,6 +25,8 @@ How to use the results:
 - Only state what is in a result. Quote `answer`; cite `sources` (PO line, booking, camera frame + offset).
 - status=needs_human: tell the user `human_action`; do not decide for them.
 - status=unmatched: say it is not in Kaya's records. Never guess a match.
+- record_instruction returns data.links.record: a page where a person holds a button and speaks an instruction
+  for a supervisor; they see the words and confirm there. Give the user that link.
 - Write tools (confirm_vehicle_match, report_damage, post_supervisor_alert, notify_role) change site records. Call once
   without confirm to get a preview, show it to the user, and only call again with confirm=true after the user
   says yes.
@@ -48,7 +50,7 @@ ANNOTATIONS = {
     "confirm_vehicle_match": WRITE, "report_damage": WRITE, "post_supervisor_alert": WRITE,
     # Phase 3: app tools (MCP clients get stream/clip/map URLs in data.links instead of a ui_action)
     "open_camera": READ, "play_clip": READ, "show_on_map": READ, "search_everything": READ, "site_summary": READ,
-    "explain_alert": READ, "item_history": READ, "notify_role": WRITE,
+    "explain_alert": READ, "item_history": READ, "notify_role": WRITE, "record_instruction": READ,
 }
 
 
@@ -60,7 +62,7 @@ def _out(e) -> str:  # type: ignore[no-untyped-def]
     out = e.model_dump_json()
     base = os.getenv("AMBER_PUBLIC_URL", "").rstrip("/")
     if base:
-        for prefix in ("/output/", "/snapshots/", "/proof/", "/api/"):
+        for prefix in ("/output/", "/snapshots/", "/proof/", "/api/", "/v?", "/v\""):
             out = out.replace(f'"{prefix}', f'"{base}{prefix}').replace(f" {prefix}", f" {base}{prefix}")
     return out
 
@@ -189,6 +191,13 @@ def item_history(item: str) -> str:
 def notify_role(role: str, message: str, confirm: bool = False) -> str:
     """Message a supervisor role ('SUP-L3', 'the L3 supervisor'). Needs a second call with confirm=true."""
     return _out(T.TOOLS["notify_role"](role, message, confirm, actor="amber-mcp"))
+
+
+@mcp.tool(annotations=ANNOTATIONS["record_instruction"])
+def record_instruction(to: str | None = None) -> str:
+    """Let a person speak an instruction for a supervisor ('SUP-L2', 'the L2 supervisor'; optional). Returns
+    data.links.record, a hold-to-talk page; the person checks the words and taps Confirm there."""
+    return _out(T.TOOLS["record_instruction"](to))
 
 
 def main() -> None:
