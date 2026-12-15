@@ -459,7 +459,11 @@ table.kv td { padding: 4px 0; border-top: 0; font-size: 12px; word-break: break-
 .map-lists { display: flex; flex-direction: column; gap: 4px; color: var(--muted-2); }
 
 /* ---------- 3D site (dummy BIM, green/white theme) ---------- */
-.bim { --bim-green: #15803d; --bim-mint: #dcfce7; --bim-ink: #14532d; }
+.bim { --bim-green: #15803d; --bim-mint: #dcfce7; --bim-ink: #14532d;
+  /* the 3D section is a light scene on white cards: keep its text dark when the rest of the app is in dark mode */
+  --bg: #FFFFFF; --text: #161C23; --muted: #6B7280; --muted-2: #414752; --surface-low: #F5F7FA; --surface: #EEF4FE; --surface-high: #E3E8F2; --line: #E6E9F0;
+  --outline: #727783; --sky: #EBF4FF; --sky-pill: #C8DDF8; --mint: #E1F2E4; --butter: #FAF3DE; --primary: #005EB2; --success: #006C48; --warn-ink: #7A5B00;
+  --error: #BA1A1A; --error-bg: #FFDAD6; --on-error-bg: #93000A; color: var(--text); color-scheme: light; }
 .bim-bar { margin-bottom: 12px; gap: 10px; }
 .bim-bar .bim-q { flex: 1; min-width: 180px; border-radius: var(--r-full); padding: 8px 14px; border-color: #bbe5c8; }
 .bim-levels button.on { background: var(--bim-green) !important; color: #fff !important; }
@@ -467,7 +471,7 @@ table.kv td { padding: 4px 0; border-top: 0; font-size: 12px; word-break: break-
 .bim-view { position: relative; height: calc(100vh - 210px); min-height: 420px; border-radius: var(--r-xl); overflow: hidden;
   background: #f7fbf8; border: 1px solid #cfe8d6; }
 .bim-view canvas { display: block; }
-.bim-labels { position: absolute; inset: 0; }
+.bim-labels { position: absolute; inset: 0; isolation: isolate; }
 .bim-loading { position: absolute; inset: 0; display: grid; place-items: center; }
 .bim-label { font: 600 11px/14px var(--font-body); color: var(--bim-ink); background: rgba(255, 255, 255, .92); border: 1px solid #86c79b;
   padding: 2px 8px; border-radius: var(--r-full); white-space: nowrap; pointer-events: none; }
@@ -479,6 +483,12 @@ table.kv td { padding: 4px 0; border-top: 0; font-size: 12px; word-break: break-
 .bim-label.rack { font-size: 10px; padding: 1px 6px; }
 .bim-label.you { background: #2563eb; color: #fff; border-color: #2563eb; }
 .bim-side { background: #f4fbf6; border: 1px solid #cfe8d6; border-radius: var(--r-xl); padding: 10px; overflow-y: auto; height: calc(100vh - 210px); min-height: 420px; }
+.bim-label.cam { background: #14532d; color: #fff; border-color: #14532d; pointer-events: auto; cursor: pointer; }
+.bim-label.cam:hover { background: #15803d; }
+.bim-cams { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 12px; }
+.bim-cams > div { width: 100%; margin: 0 4px 2px; }
+.bim-cams button { font-size: 11px; line-height: 14px; padding: 5px 9px; border-radius: var(--r-full); background: #fff; border: 1px solid #cfe8d6; color: #14532d; }
+.bim-cams button:hover { border-color: #15803d; }
 .bim-list { display: flex; flex-direction: column; gap: 4px; }
 .bim-row { display: grid; grid-template-columns: 10px 1fr; gap: 2px 8px; align-items: center; text-align: left; border-radius: var(--r-md);
   border: 1px solid transparent; background: #fff; padding: 8px 10px; }
@@ -512,6 +522,57 @@ table.kv td { padding: 4px 0; border-top: 0; font-size: 12px; word-break: break-
   .bim-pip { top: auto; bottom: 12px; }
 }
 .bim-card button.link { border: 0; background: none; padding: 0; color: #15803d; text-decoration: underline; font: inherit; cursor: pointer; }
+
+/* ------------------------------------------------------------------------------------------------ goods */
+.gd-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: 12px; margin-bottom: 20px; }
+.gd-stat { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; padding: 14px 16px; border-radius: var(--r-lg); border: 2px solid transparent; background: var(--surface-low); }
+.gd-stat b { font: 700 24px/30px var(--font-head); font-variant-numeric: tabular-nums; }
+.gd-stat span { font: 600 13px/17px var(--font-body); }
+.gd-stat small { font: 500 11px/15px var(--font-body); color: var(--muted-2); }
+.gd-stat:hover { border-color: var(--outline); }
+.gd-stat[aria-pressed="true"] { border-color: var(--text); }
+.gd-problem, .gd-problem:hover { background: var(--error-bg); color: var(--on-error-bg); } .gd-problem small { color: inherit; }
+.gd-not_placed, .gd-not_placed:hover { background: var(--sky); } .gd-placed, .gd-placed:hover { background: var(--mint); }
+.gd-out, .gd-out:hover { background: var(--lavender); } .gd-unknown, .gd-unknown:hover { background: var(--butter); }
+#tab-goods .chip.human { color: var(--text); }
+.gd-bar { margin-bottom: 24px; }
+.gd-bar input { flex: 1; min-width: 200px; width: auto; border-radius: var(--r-full); padding: 8px 16px; }
+.gd-bar a.btn { text-decoration: none; }
+.gd-table td { vertical-align: top; } .gd-table td:last-child { min-width: 170px; }
+.gd-3d { padding: 4px 10px; font-size: 12px; margin-top: 4px; }
+#gd-unknown .section-head { margin-top: 32px; }
+#gd-unknown .grid { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+.gd-unk img { width: 100%; max-height: 140px; object-fit: cover; border-radius: var(--r-md); margin-bottom: 12px; }
+.gd-unk h3 { margin-bottom: 10px; }
+.gd-unk dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; margin: 0; font-size: 13px; line-height: 18px; }
+.gd-unk dt { color: var(--muted); } .gd-unk dd { margin: 0; } .gd-unk dd b { font-weight: 600; }
+/* one more page in the rail: tighter spacing so every icon still fits on a laptop screen */
+@media (min-width: 768px) and (max-height: 860px) { .rail { padding: 14px 0; } .rail .brand { margin-bottom: 12px; } .rail nav { gap: 0; } .rail nav button { height: 42px; } .rail nav button.on::before { top: 9px; bottom: 9px; } }
+
+/* Shared Perception */
+.shared-top { display: grid; gap: 16px; }
+.pair-body { display: flex; gap: 18px; align-items: flex-start; flex-wrap: wrap; }
+.pair-body img { background: #fff; border-radius: var(--r-lg); padding: 6px; }
+.pair .mono, #sh-url { font-family: "Red Hat Mono", monospace; font-size: 13px; word-break: break-all; }
+.grid-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; }
+.sh-feed { margin-top: 10px; display: grid; gap: 6px; font-size: 12px; line-height: 17px; }
+.sh-res { display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; }
+#sh-video { max-height: 36vh; object-fit: cover; }
+.mobile #sh-hud .result { font-size: 14px; }
+
+/* 3D view on the phone: one column, shorter canvas, cards sit over the top of the canvas */
+.mobile .bim-bar { flex-wrap: wrap; }
+.mobile .bim-body { grid-template-columns: minmax(0, 1fr); }
+.mobile .bim-view { height: 56vh; min-height: 300px; touch-action: none; }
+.mobile .bim-side { height: auto; min-height: 0; max-height: 220px; }
+.mobile .bim-card, .mobile .bim-pip { top: 8px; left: 8px; right: 8px; width: auto; max-height: 44vh; overflow: auto; }
+.mobile .bim-view { isolation: isolate; order: 1; }  /* labels carry big inline z-indexes: keep them under the cards */
+.mobile .bim-steps { position: static; order: 2; width: auto; }
+.mobile .bim-side { order: 3; }
+.mobile #map-scan { align-self: flex-start; }
+#secure-note:empty { display: none; }
+
+/* Recording tab and Amber steps */
 .recorder .talk { user-select: none; -webkit-user-select: none; touch-action: none; }
 .recorder .talk.on { outline: 3px solid var(--primary-2); }
 .acard .steps { margin: 0; padding-left: 20px; display: grid; gap: 6px; }

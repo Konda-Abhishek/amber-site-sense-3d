@@ -117,8 +117,8 @@ def test_spoken_variations_resolve_the_same(mv, text):
 @pytest.mark.parametrize("text,status,says", [
     ("move box ZZ9999 to shelf L2-B3", "unmatched", "ZZ9999 is not in Kaya's records"),
     ("move box BV2401 to shelf L9-Z9", "unmatched", "no shelf L9-Z9"),
-    ("move box BV2401 to shelf L2 B", "needs_human", "Which shelf? L2-B1; L2-B2; L2-B3."),
-    ("move box BV2401 to shelf A", "needs_human", "Which shelf? L3-A1; L3-A2."),
+    ("move box BV2401 to shelf L2 B", "needs_human", "Which shelf? L2-B1; L2-B2; L2-B3; L2-B4; L2-B5; L2-B6; L2-B7; L2-B8; L2-B9."),
+    ("move box BV2401 to shelf A", "needs_human", "Which shelf? L3-A1; L3-A2; L3-A3; L3-A4; L3-A5; L3-A6."),
     ("move box BV2401", "needs_human", "Which shelf should BV2401 go to?"),
     ("move to shelf L2-B3", "needs_human", "Which box should be moved?"),
 ])
@@ -132,7 +132,7 @@ def test_unknown_missing_and_ambiguous_send_nothing(mv, text, status, says):
 
 def test_ambiguous_shelf_offers_choices_not_a_guess(mv):
     e = _ask("move box BV2401 to shelf L2 B")
-    assert [c["say"] for c in e.data["choices"]] == [f"move box BV2401 to shelf L2-B{i}" for i in (1, 2, 3)]
+    assert [c["say"] for c in e.data["choices"]] == [f"move box BV2401 to shelf L2-B{i}" for i in range(1, 10)]
     picked = _ask(e.data["choices"][2]["say"])
     assert picked.data["confirm"]["args"]["shelf"] == "L2-B3"
 

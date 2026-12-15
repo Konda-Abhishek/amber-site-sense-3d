@@ -5,7 +5,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from app.amber import tools as T
-from app.services import sitemap
+from app.services import bim, sitemap
 
 router = APIRouter(prefix="/api/map")
 
@@ -14,7 +14,12 @@ router = APIRouter(prefix="/api/map")
 def get_map(level: int | None = None):
     if level is not None and level not in sitemap.levels():
         raise HTTPException(404, f"No map for level {level}")
-    return sitemap.map_data(level)
+    data = bim.hide_3d_only(sitemap.map_data(level))  # the 2D map shows what it always did
+    if level is None:  # open on the first floor with a wrong box that this map can draw
+        first = next((lv["level"] for lv in data["levels"] if lv["misplaced"]), data["levels"][0]["level"])
+        if first != data["level"]:
+            data = bim.hide_3d_only(sitemap.map_data(first))
+    return data
 
 
 @router.get("/route")

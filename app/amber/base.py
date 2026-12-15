@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import os
 import re
+import logging
 import time
 from abc import ABC, abstractmethod
 from typing import Any
@@ -137,6 +138,9 @@ def get_provider() -> AmberProvider:
 _SECRET = re.compile(r"(key=|api[_-]?key[\"':= ]+|AIza)[A-Za-z0-9_\-]{6,}", re.I)
 
 
+log = logging.getLogger(__name__)
+
+
 def scrub(msg: str) -> str:
     """Error text without anything that looks like a key (never shown or logged with secrets)."""
     return _SECRET.sub("[redacted]", msg or "")[:200]
@@ -156,6 +160,7 @@ def ask(text: str, provider: AmberProvider | None = None, role: str | None = Non
 
             p = OfflineProvider()
             p.fallback = scrub(str(e))  # type: ignore[attr-defined]
+            log.warning("provider unavailable, using offline rules: %s", p.fallback)
         name = p.name
         offline_note = getattr(p, "fallback", None)
         other = ctx.resolve_other(text, history_id)
@@ -167,6 +172,7 @@ def ask(text: str, provider: AmberProvider | None = None, role: str | None = Non
 
             reply, envs, usage = OfflineProvider().chat(text, c, hist)
             offline_note = scrub(f"{type(e).__name__}: {e}")
+            log.warning("LLM call failed, fell back to offline rules: %s", offline_note)
             usage["fallback_reason"] = offline_note
             name = "offline-rules"
         out = combine(text, reply, envs, usage, t0)

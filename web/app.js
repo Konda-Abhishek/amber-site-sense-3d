@@ -3,7 +3,7 @@ const ALERT_TYPES = ["vehicle_arrived", "vehicle_wrong_gate", "vehicle_early", "
 let current = store("tab") || "live";
 const lights = {};
 
-const TITLES = { live: "Overview", deliveries: "Deliveries", gates: "Gates", alerts: "Alerts", cartons: "Cartons", equipment: "Equipment", receive: "Receive", map: "Find it", bim: "3D site", find: "Find", supervisors: "Supervisors", record: "Recording" };
+const TITLES = { live: "Overview", deliveries: "Deliveries", gates: "Gates", alerts: "Alerts", cartons: "Cartons", equipment: "Equipment", receive: "Receive", goods: "Goods", map: "Find it", shared: "Shared Perception", bim: "3D site", find: "Find", supervisors: "Supervisors", record: "Recording" };
 function show(tab) {
   if (!TITLES[tab]) tab = "live";
   if (tab === "deliveries" && !NARROW.matches) tab = "live";
@@ -29,7 +29,9 @@ async function refresh() {
     if (current === "cartons") await cartonsTab();
     if (current === "equipment") await equipTab();
     if (current === "receive") await receiveTab();
+    if (current === "goods") await goodsTab();
     if (current === "find") await shelfGrid();
+    if (current === "shared") await sharedTab();
     if (current === "map") await siteMap.load(siteMap.level);
     if (current === "bim") withBim((b) => b.open({}));
     if (current === "supervisors") await supsTab();
@@ -90,6 +92,8 @@ function badges(n) {
 async function refreshBadges() { try { const { alerts } = await api("/api/alerts"); badges(alerts.filter((a) => !a.digest).length); } catch (e) { /* offline */ } }
 
 let camSources = null;
+// Hidden from the front page (#tiles) only; backend/map/clips/routes stay untouched.
+const HIDDEN_FRONT_CAMS = new Set(["CAM-GATE-1", "CAM-GATE-2", "CAM-ROOM-L3PR"]);
 
 async function liveTab() {
   overview().catch(console.error);
@@ -100,6 +104,8 @@ async function liveTab() {
   camSources = srcRes.sources || [];
   const box = $("#tiles");
   for (const c of cameras) {
+    camStatus[c.id] = c.status;
+    if (HIDDEN_FRONT_CAMS.has(c.id)) continue;
     let t = $(`#tile-${c.id}`);
     if (!t) {
       t = document.createElement("div"); t.className = "card tile"; t.id = `tile-${c.id}`;
@@ -399,6 +405,39 @@ async function receiveTab() {
 $("#rc-status").onclick = async () => { const e = await api(`/api/deliveries/${$("#rc-del").value}`); $("#rc-out").innerHTML = envHtml(e) + (e.data.seen_offsets ? `<p>Seen with clip offsets: ${Object.entries(e.data.seen_offsets).map(([k, v]) => `${k} @ ${v}s`).join(", ")}</p>` : ""); };
 $("#rc-ev").onclick = () => { window.location = `/api/deliveries/${$("#rc-del").value}/evidence`; };
 
+// ---- goods: placed, not placed, needs attention, issued, unknown ----
+const GD_CHIP = { placed: "ok", not_placed: "info", problem: "crit", out: "" };
+let gd = null, gdGroup = "";
+const gdWhen = (t) => { if (!t) return ""; const m = Math.round((new Date(gd.now) - new Date(t)) / 60000); return m < 1 ? "just now" : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`; };
+const gdDemo = (r) => (r.source === "demo" ? ' <span class="chip human">Demo</span>' : "");
+async function goodsTab() { gd = await api("/api/goods"); goodsRender(); }
+function goodsRender() {
+  if (!gd) return;
+  const q = $("#gd-q").value.trim().toLowerCase(), src = $("#gd-src").value, all = gd.goods.length + gd.unknown.length;
+  const fits = (r) => (!src || r.source === src) && (!q || [r.id, r.item, r.looks_like, r.supplier, r.where, r.goes_to, r.status_word, r.label].some((x) => String(x || "").toLowerCase().includes(q)));
+  $("#gd-stats").innerHTML = [{ id: "", name: "Everything", count: all, demo: gd.groups.reduce((n, g) => n + g.demo, 0) }, ...gd.groups].map((g) =>
+    `<button class="gd-stat gd-${g.id || "all"}" data-g="${g.id}" aria-pressed="${g.id === gdGroup}"><b>${g.count}</b><span>${esc(g.name)}</span><small>${g.demo ? `${g.demo} demo` : "all from site records"}</small></button>`).join("");
+  $$("#gd-stats button").forEach((b) => (b.onclick = () => { gdGroup = b.dataset.g; $("#gd-status").value = ""; goodsRender(); }));
+  const inGroup = gd.goods.filter((r) => !gdGroup || r.group === gdGroup);
+  const words = [...new Set(inGroup.map((r) => r.status_word))], sel = $("#gd-status"), was = sel.value;
+  sel.innerHTML = `<option value="">Any status</option>` + words.map((w) => `<option>${esc(w)}</option>`).join("");
+  sel.value = words.includes(was) ? was : ""; sel.classList.toggle("hidden", gdGroup === "unknown");
+  const rows = inGroup.filter((r) => fits(r) && (!sel.value || r.status_word === sel.value));
+  const name = gd.groups.find((g) => g.id === gdGroup)?.name || "Goods";
+  $("#gd-goods").innerHTML = gdGroup === "unknown" ? "" : `<div class="section-head"><h2>${esc(name)} <span class="muted">(${rows.length})</span></h2></div>` + (rows.length ? `<div class="table-wrap"><table class="gd-table">
+    <thead><tr><th>Item</th><th>Status</th><th>Where it is now</th><th>Where it belongs</th><th>Next step</th></tr></thead><tbody>${rows.map((r) => `<tr>
+    <td><b>${esc(r.item)}</b>${gdDemo(r)}<div class="muted small">${esc(r.id)} · ${r.pieces} ${r.pieces === 1 ? "piece" : "pieces"}${r.supplier ? " · " + esc(r.supplier) : ""}</div></td>
+    <td><span class="chip ${GD_CHIP[r.group]}">${esc(r.status_word)}</span></td>
+    <td>${esc(r.where)}<div class="muted small">${gdWhen(r.seen_at)}</div></td><td>${esc(r.goes_to)}</td>
+    <td>${esc(r.next_step)}${r.on_3d ? `${r.next_step ? "<br>" : ""}<button class="gd-3d" data-id="${esc(r.id)}">See in 3D</button>` : ""}</td></tr>`).join("")}</tbody></table></div>` : '<p class="muted">Nothing matches. Clear the search or pick another group.</p>');
+  $$("#gd-goods .gd-3d").forEach((b) => (b.onclick = () => open3d({ items: [b.dataset.id] })));
+  const unk = gd.unknown.filter(fits), showUnk = gdGroup === "unknown" || (!gdGroup && !sel.value);
+  $("#gd-unknown").innerHTML = !showUnk ? "" : `<div class="section-head"><h2>Unknown packages <span class="muted">(${unk.length})</span></h2></div>` + (unk.length ? `<div class="grid">${unk.map((u) => `<div class="card gd-unk">
+    ${u.photo ? `<img src="${esc(u.photo)}" alt="Camera picture of the package">` : ""}<h3>${esc(u.looks_like)}${gdDemo(u)}</h3>
+    <dl><dt>Found</dt><dd>${esc(u.where)}${u.seen_at ? `, ${gdWhen(u.seen_at)}` : ""}</dd><dt>Label</dt><dd>${esc(u.label)}</dd>${u.size ? `<dt>Size</dt><dd>${esc(u.size)}</dd>` : ""}${u.possible_match ? `<dt>Match</dt><dd>${esc(u.possible_match)}</dd>` : ""}<dt>Do next</dt><dd><b>${esc(u.next_step)}</b></dd></dl></div>`).join("")}</div>` : '<p class="muted">No unknown packages match.</p>');
+}
+$("#gd-q").oninput = $("#gd-status").onchange = $("#gd-src").onchange = goodsRender;
+
 // ---- find + shelf grid ----
 async function doFind(q) {
   const e = await api(`/api/find?q=${encodeURIComponent(q)}`);
@@ -587,11 +626,104 @@ $$("#quick button").forEach((b) => (b.onclick = () => ask(b.textContent)));
 $("#top-find").onclick = () => show("map");
 
 listen("/api/stream", {
-  alert: (a) => { toast(a); refreshBadges(); if (["alerts", "gates", "cartons", "equipment", "map"].includes(current)) refresh(); if (["live", "deliveries"].includes(current)) dlRefresh(); },
+  alert: (a) => { toast(a); refreshBadges(); if (["alerts", "gates", "cartons", "equipment", "goods", "map"].includes(current)) refresh(); if (["live", "deliveries"].includes(current)) dlRefresh(); },
   alert_update: () => { refreshBadges(); if (["alerts", "gates", "cartons", "supervisors"].includes(current)) refresh(); },
   shelf_light: (ev) => pulse(ev),
+  phone_scan: (sc) => onPhoneScan(sc),
   reset: () => { closeDrawer(); refresh(); },
 });
 placePanel();
 show(current);
 setInterval(() => { if (current === "live" || current === "gates") refresh(); }, 3000);
+
+// ---- Shared Perception: phones streaming in over the LAN (separate from the CAM-* tiles) ----
+let sharedPair = null;
+const sharedFrames = new Map(); // session id -> stop flag holder
+async function sharedPairInfo() {
+  if (sharedPair) return;
+  try {
+    sharedPair = await api("/api/shared/pair");
+    $("#sh-url").textContent = sharedPair.url; $("#sh-url").href = sharedPair.url;
+    $("#sh-qr").onerror = () => { $("#sh-url").textContent = sharedPair.url + "  (QR image failed to load; open this address on the phone)"; };
+    $("#sh-qr").src = `/api/shared/qr.png?url=${encodeURIComponent(sharedPair.url)}`;
+    $("#sh-https").classList.toggle("hidden", sharedPair.https);
+  } catch (e) {
+    sharedPair = null;
+    $("#sh-url").textContent = "Pairing unavailable: restart the server (uvicorn) so it loads the Shared Perception routes, then reload this page.";
+    $("#sh-qr").removeAttribute("src");
+  }
+}
+function sharedPoll(id, img) {
+  const h = { stop: false }; sharedFrames.set(id, h);
+  const next = () => {
+    if (h.stop) return;
+    const tab = $("#tab-shared");
+    if (document.hidden || !tab || tab.classList.contains("hidden")) { setTimeout(next, 500); return; }
+    img.onload = () => setTimeout(next, 120);
+    img.onerror = () => setTimeout(next, 1000);
+    img.src = `/api/shared/${id}/frame.jpg?t=${Date.now()}`;
+  };
+  next();
+}
+function sharedResultsHtml(list) {
+  return (list || []).slice(0, 4).map((r) => {
+    const cls = r.status === "error" ? "unmatched" : r.status;
+    return `<div class="sh-res"><span class="chip ${esc(cls)}">${esc(r.status)}${r.confidence == null ? "" : " · " + Number(r.confidence).toFixed(2)}</span> ${esc(r.answer)}${(r.sources || []).length ? `<span class="muted small"> · ${esc(r.sources.join(", "))}</span>` : ""}</div>`;
+  }).join("") || '<span class="muted small">No detections yet</span>';
+}
+async function sharedTab() {
+  sharedPairInfo();
+  const { sessions } = await api("/api/shared/sessions");
+  const grid = $("#sh-grid");
+  const live = new Set(sessions.map((s) => s.id));
+  for (const [id, h] of sharedFrames) if (!live.has(id)) { h.stop = true; sharedFrames.delete(id); $(`#sh-${id}`)?.remove(); }
+  for (const s of sessions) {
+    let t = $(`#sh-${s.id}`);
+    if (!t) {
+      t = document.createElement("div"); t.className = "card tile"; t.id = `sh-${s.id}`;
+      t.innerHTML = `<h3><span class="nm"></span> <span class="muted meta"></span></h3><img alt="Shared phone stream"><div class="bar"><span><span class="live-dot"></span><span class="st"></span></span></div><div class="sh-feed"></div>`;
+      grid.appendChild(t); sharedPoll(s.id, $("img", t));
+    }
+    $(".nm", t).textContent = s.name;
+    $(".meta", t).textContent = `${s.kind_label} · ${s.kind === "gate" ? s.gate_id : "Level " + s.level}`;
+    $(".st", t).textContent = `${s.fps} fps · ${s.latency_ms} ms`;
+    $(".sh-feed", t).innerHTML = sharedResultsHtml(s.results);
+  }
+  $("#sh-empty").classList.toggle("hidden", sessions.length > 0);
+  $("#sh-count").textContent = `${sessions.length} connected`;
+  setBadge("#nav-shared", sessions.length);
+}
+function setBadge(sel, n) { const b = $(sel); if (!b) return; b.textContent = n; b.classList.toggle("hidden", !n); }
+setInterval(() => { if (!document.hidden) { if (current === "shared") sharedTab().catch(console.error); else api("/api/shared/sessions").then((r) => setBadge("#nav-shared", r.sessions.length)).catch(() => {}); } }, 2000);
+
+// ---- phone scans: what a phone (any tab) or a shared camera just read, and where it is ----
+const phoneScans = [];
+const followScans = () => { const c = $("#sh-follow"); return !c || c.checked; };
+try { const f = store("follow-scans"); if ($("#sh-follow") && f === "0") $("#sh-follow").checked = false; $("#sh-follow").onchange = (e) => store("follow-scans", e.target.checked ? "1" : "0"); } catch (e) { /* no storage */ }
+function renderScans() {
+  const box = $("#sh-scans"); if (!box) return;
+  box.innerHTML = phoneScans.slice(0, 8).map((s, i) => {
+    const cls = s.kind === "unknown" ? "needs_human" : s.status === "crit" ? "unmatched" : "ok";
+    const can3d = s.pin_id || s.kind === "place";
+    return `<div class="result ${cls}" style="padding:10px 12px"><div class="row"><b>${esc(s.code)}</b><span class="muted small">${esc(s.actor)}${s.mode ? " · " + esc(s.mode) : ""} · ${esc(new Date(s.at * 1000).toLocaleTimeString())}</span>
+      <span style="flex:1"></span>${can3d ? `<button data-i="${i}" data-a="3d">🧊 3D</button><button data-i="${i}" data-a="map">🗺 Map</button>` : ""}</div>
+      <div class="small">${esc(s.answer)}</div></div>`;
+  }).join("") || '<span class="muted small">No scans yet. Scan a box, shelf or equipment label on the phone.</span>';
+  box.querySelectorAll("button[data-a]").forEach((b) => (b.onclick = () => showScan(phoneScans[+b.dataset.i], b.dataset.a)));
+}
+function showScan(s, how) {
+  if (!s || s.kind === "unknown") return;
+  if (how === "map") { show("map"); siteMap.load(s.level ?? siteMap.level, s.pin_id ? { pins: [s.pin_id] } : {}); return; }
+  if (s.pin_id) open3d({ items: [s.pin_id] });
+  else if (s.kind === "place") { if (window.bim3d) window.bim3d.from = s.place; open3d({ level: s.level }); }
+}
+function onPhoneScan(s) {
+  phoneScans.unshift(s); phoneScans.length = Math.min(phoneScans.length, 20);
+  renderScans();
+  toast({ severity: s.kind === "unknown" ? "warning" : "info", display: { headline: `${s.actor} scanned ${s.code}`, line: s.answer } });
+  if (followScans() && s.kind !== "unknown" && !["receive", "damage", "equip"].includes(s.mode)) {
+    if (s.pin_id) siteMap.load(s.level ?? siteMap.level, { pins: [s.pin_id] }).catch(() => {}); // map is ready when you switch to it
+    showScan(s, "3d");
+  }
+}
+api("/api/shared/scans").then((r) => { phoneScans.push(...r.scans); renderScans(); }).catch(() => {});

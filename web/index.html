@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700&family=Red+Hat+Mono:wght@500&display=swap">
-<link rel="stylesheet" href="/web/styles.css?v=2">
+<link rel="stylesheet" href="/web/styles.css?v=9">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -18,6 +18,7 @@
     <symbol id="i-box" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9z"/><path d="m4 7.5 8 4.5 8-4.5M12 12v9"/></symbol>
     <symbol id="i-chip" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9.5 9.5h5v5h-5zM9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3"/></symbol>
     <symbol id="i-clip" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="4.5" width="14" height="16.5" rx="2"/><path d="M9 4.5V3h6v1.5M8.5 13l2.5 2.5 4.5-5"/></symbol>
+    <symbol id="i-goods" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10.5" width="7.5" height="6.5" rx="1"/><rect x="12.5" y="10.5" width="7.5" height="6.5" rx="1"/><rect x="8.2" y="3.5" width="7.5" height="6.5" rx="1"/><path d="M3 20.5h18M6 17v3.5M18 17v3.5"/></symbol>
     <symbol id="i-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></symbol>
     <symbol id="i-users" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/></symbol>
     <symbol id="i-reset" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4.5h4.5a1.5 1.5 0 0 1 1.5 1.5v12a1.5 1.5 0 0 1-1.5 1.5H14"/><path d="M10 8 6 12l4 4M6 12h10"/></symbol>
@@ -31,6 +32,7 @@
     <symbol id="i-stop" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5v5.5M12 16.3v.2"/></symbol>
     <symbol id="i-play" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l10.5-6.5z"/></symbol>
     <symbol id="i-map" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/></symbol>
+    <symbol id="i-phone" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2.5" width="10" height="19" rx="2.2"/><path d="M11 18.5h2"/><path d="M3.5 9a5 5 0 0 0 0 6M20.5 9a5 5 0 0 1 0 6" opacity=".6"/></symbol>
     <symbol id="i-cube" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9z"/><path d="m4 7.5 8 4.5 8-4.5M12 12v9"/><path d="M8 5.3v4.4l4 2.3" opacity=".55"/></symbol>
   </defs>
 </svg>
@@ -46,7 +48,9 @@
       <button data-tab="cartons" title="Cartons" aria-label="Cartons"><svg><use href="#i-box"/></svg></button>
       <button data-tab="equipment" title="Equipment" aria-label="Equipment"><svg><use href="#i-chip"/></svg></button>
       <button data-tab="receive" title="Receive" aria-label="Receive"><svg><use href="#i-clip"/></svg></button>
+      <button data-tab="goods" title="Goods" aria-label="Goods"><svg><use href="#i-goods"/></svg></button>
       <button data-tab="bim" title="3D site" aria-label="3D site"><svg><use href="#i-cube"/></svg></button>
+      <button data-tab="shared" title="Shared Perception" aria-label="Shared Perception"><svg><use href="#i-phone"/></svg><span class="badge hidden" id="nav-shared"></span></button>
       <button data-tab="map" title="Find it map" aria-label="Find it map"><svg><use href="#i-map"/></svg></button>
       <button data-tab="find" title="Find" aria-label="Find"><svg><use href="#i-search"/></svg></button>
       <button data-tab="supervisors" title="Supervisors" aria-label="Supervisors"><svg><use href="#i-users"/></svg></button>
@@ -159,6 +163,16 @@
           </div>
         </section>
 
+        <section id="tab-goods" class="hidden">
+          <div class="gd-stats" id="gd-stats" role="group" aria-label="Show"></div>
+          <div class="row gd-bar"><input id="gd-q" type="search" placeholder="Item, code, supplier or place" aria-label="Search goods">
+            <select id="gd-status" aria-label="Status"></select>
+            <select id="gd-src" aria-label="Source"><option value="">Site records and demo</option><option value="site">Site records only</option><option value="demo">Demo only</option></select>
+            <a class="btn" href="/api/goods" download="goods.json">Download JSON</a></div>
+          <div id="gd-goods"></div>
+          <div id="gd-unknown"></div>
+        </section>
+
         <section id="tab-bim" class="hidden">
           <div class="bim" id="bim">
             <div class="bim-bar row">
@@ -174,6 +188,35 @@
               <div class="bim-steps hidden"></div>
             </div>
           </div>
+        </section>
+
+        <section id="tab-shared" class="hidden">
+          <div class="section-head"><h2>Shared Perception</h2><span class="pill">Phones on this Wi-Fi as extra scan feeds · CCTV cameras are not replaced</span></div>
+          <div class="shared-top">
+            <div class="card tint-sky pair">
+              <h3>Pair a phone</h3>
+              <div class="pair-body">
+                <img id="sh-qr" alt="QR code to open the phone streamer" width="168" height="168">
+                <div class="stack">
+                  <p class="muted small">Scan with the phone camera, or open this address on the same Wi-Fi:</p>
+                  <a id="sh-url" class="mono" href="/m#share" target="_blank" rel="noopener">…</a>
+                  <div class="chip warn hidden" id="sh-https">Phone cameras only work over HTTPS. Run <code>python scripts/make_cert.py</code>, then start uvicorn with <code>--ssl-keyfile certs/key.pem --ssl-certfile certs/cert.pem</code>.</div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="card tint-mint" style="margin-top:16px">
+            <div class="row"><h3 style="margin:0">Phone scans</h3><span class="spacer" style="flex:1"></span>
+              <label class="row small" style="gap:6px"><input type="checkbox" id="sh-follow" checked> Follow phone scans (open 3D + map)</label></div>
+            <p class="muted small" style="margin:6px 0">Anything a phone scans in any tab, or a shared camera reads, shows up here live with where it is.</p>
+            <div id="sh-scans" class="stack"><span class="muted small">No scans yet. Scan a box, shelf or equipment label on the phone.</span></div>
+          </div>
+          <div class="section-head" style="margin-top:24px"><h2>Live phone streams</h2><span class="pill" id="sh-count">0 connected</span></div>
+          <div id="sh-empty" class="card muted">
+            <b>No phones connected.</b> On the phone: join the same Wi-Fi as this computer, scan the QR code above, accept the one-time certificate warning, choose a scan mode and tap <i>Start sharing</i>.
+            Camera access over Wi-Fi needs HTTPS, so create a certificate first with <code>python scripts/make_cert.py</code>.
+          </div>
+          <div id="sh-grid" class="grid-tiles"></div>
         </section>
 
         <section id="tab-map" class="hidden">
@@ -222,7 +265,7 @@
 <script type="importmap">{"imports": {"three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 <script src="/web/common.js"></script>
 <script src="/web/map.js"></script>
-<script src="/web/app.js"></script>
-<script type="module" src="/web/bim.js?v=2"></script>
+<script src="/web/app.js?v=8"></script>
+<script type="module" src="/web/bim.js?v=7"></script>
 </body>
 </html>

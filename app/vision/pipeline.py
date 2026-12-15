@@ -1,4 +1,4 @@
-"""Per-camera, per-frame pipeline (Ã‚Â§8.1 for cartons, Ã‚Â§7.2 for gates).
+"""Per-camera, per-frame pipeline (§8.1 for cartons, §7.2 for gates).
 
     p = CameraPipeline(camera_dict)
     annotated, events = p.process(frame, t_s)      # t_s = seconds since start of the source
@@ -121,6 +121,10 @@ class CameraPipeline:
         self.latency_ms.append(dt)
         annotate.header(vis, f"{self.id}  L{self.level}  {self.kind}  {dt:.0f} ms  {clock.hhmm(clock.now())}")
         return vis, events
+
+    def _feed_ctx(self) -> dict[str, Any]:
+        """Shared Perception phones have no Camera row, so hand the rules their kind and level directly."""
+        return {"cam_kind": self.kind, "level": self.level} if self.id.startswith("SHARED-") else {}
 
     def flush(self, t: float) -> list[dict[str, Any]]:
         """End of stream: finalise any open vehicle and unfinished code tracks."""
@@ -325,7 +329,7 @@ class CameraPipeline:
         obs = carton_rules.CartonObservation(code=ts.code, camera_id=self.id, shelf_id=ts.shelf_id, direction=None,
                                              resting=ts.resting, read_count=len(ts.reads), snapshot_path=snap,
                                              video_offset_s=round(t, 2), bbox=[round(v, 1) for v in ts.bbox],
-                                             track_id=ts.track_id)
+                                             track_id=ts.track_id, **self._feed_ctx())
         e = carton_rules.handle(obs)
         self.stats["sightings"] += 1
         return [{"kind": "sighting", "t": round(t, 2), "code": ts.code, "shelf": ts.shelf_id, "resting": ts.resting,
@@ -431,7 +435,7 @@ class CameraPipeline:
         obs = carton_rules.CartonObservation(code=ct.code, camera_id=self.id, direction=ct.direction,
                                              read_count=ct.reads, snapshot_path=ct.snapshot,
                                              video_offset_s=round(ct.first[0], 2),
-                                             bbox=[round(v, 1) for v in ct.bbox])
+                                             bbox=[round(v, 1) for v in ct.bbox], **self._feed_ctx())
         e = carton_rules.handle(obs)
         self.stats["sightings"] += 1
         return [{"kind": "sighting", "t": round(t, 2), "code": ct.code, "direction": ct.direction,

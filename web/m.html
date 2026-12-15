@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=Plus+Jakarta+Sans:wght@600;700&family=Red+Hat+Mono:wght@500;600&display=swap">
-<link rel="stylesheet" href="/web/styles.css">
+<link rel="stylesheet" href="/web/styles.css?v=8">
 </head>
 <body class="mobile">
 <header class="mtop">
@@ -20,13 +20,14 @@
 <main class="stack">
   <nav id="modes" class="seg">
     <button data-mode="where" class="on">Where does this go?</button><button data-mode="receive">Receive delivery</button>
-    <button data-mode="damage">Report damage</button><button data-mode="equip">Verify equipment</button><button data-mode="map">Find it</button><button data-mode="ask">Ask Amber</button>
+    <button data-mode="damage">Report damage</button><button data-mode="equip">Verify equipment</button><button data-mode="map">Find it</button><button data-mode="3d">3D view</button><button data-mode="ask">Ask Amber</button><button data-mode="share">Shared Perception</button>
   </nav>
   <p class="muted small" id="secure-note"></p>
 
   <section id="cam-wrap" class="stack">
-    <video id="video" playsinline muted></video>
-    <div class="row"><button class="primary" id="cam-start">Start camera</button><button id="cam-stop">Stop</button><span class="muted small" id="decoder"></span></div>
+    <video id="video" playsinline muted class="hidden"></video>
+    <div class="row"><button class="primary" id="cam-start">📷 Scan with camera</button><button id="cam-stop" class="hidden">Stop</button><span class="muted small" id="decoder"></span></div>
+    <div id="scan-last" class="result hidden" aria-live="polite" style="padding:10px 12px"></div>
   </section>
 
   <section id="m-where" class="stack"><div id="where-out" class="muted">Point the rear camera at a carton label or a driver's gate pass. Only the decoded code leaves the phone.</div></section>
@@ -65,16 +66,51 @@
     <div id="m-sitemap"></div>
   </section>
 
+  <section id="m-3d" class="stack hidden">
+    <div class="bim" id="bim">
+      <div class="bim-bar row">
+        <span class="seg bim-levels" aria-label="Level"></span>
+        <input class="bim-q" type="search" placeholder="Where is… (item or box code)" aria-label="Find an item in 3D">
+      </div>
+      <div class="bim-body">
+        <div class="bim-view"><div class="bim-loading muted">Loading 3D model…</div></div>
+        <aside class="bim-side"><div class="small muted" style="margin:0 4px 6px">Items on site</div><div class="bim-list"></div></aside>
+        <div class="bim-card hidden"></div>
+        <div class="bim-pip hidden"></div>
+        <div class="bim-steps hidden"></div>
+      </div>
+    </div>
+    <p class="muted small">Drag to rotate, pinch to zoom. Tap an item in the list, scan a box or shelf label with the camera above, or ask Amber where something is. Needs internet for the three.js library.</p>
+  </section>
+
   <section id="m-ask" class="stack hidden">
     <button class="primary talk" id="talk">Hold to talk</button>
     <div class="row"><input id="ask-in" placeholder="or type: where are the AHU-3 dampers?"><button id="ask-go">Ask</button></div>
     <button id="ask-rec">🎙 Speak an instruction for a supervisor</button>
     <div class="chat" id="ask-out"></div>
   </section>
+  <section id="m-share" class="stack hidden">
+    <p class="muted small">Stream this phone's rear camera to Amber as an extra scan feed. It never replaces a CCTV camera. Frames are scanned on the server; no people are detected.</p>
+    <label>Scan mode <select id="sh-kind">
+      <option value="pov">General / Receiving (pov)</option><option value="gate">Gate / Plate (gate)</option>
+      <option value="hoist">Hoist / Floor (hoist)</option><option value="aisle">Aisle / Shelf (aisle)</option>
+      <option value="room">Room / Equipment (room)</option></select></label>
+    <div class="row">
+      <label style="flex:1">Level <select id="sh-level"><option>0</option><option>1</option><option>2</option><option>3</option><option>4</option></select></label>
+      <label style="flex:1" id="sh-gate-wrap" class="hidden">Gate <select id="sh-gate"><option>GATE-1</option><option>GATE-2</option></select></label>
+    </div>
+    <label>Device name <input id="sh-name" maxlength="40" placeholder="e.g. Receiver phone"></label>
+    <video id="sh-video" playsinline muted></video>
+    <div class="row"><button class="primary" id="sh-toggle">Start sharing</button><span class="muted small" id="sh-stat">idle</span></div>
+    <div id="sh-hud" class="stack" aria-live="polite"></div>
+  </section>
 </main>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jsQR/1.4.0/jsQR.min.js"></script>
-<script src="/web/common.js"></script>
+<script type="importmap">{"imports": {"three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script src="/web/vendor/jsQR.js"></script>
+<script src="/web/common.js?v=6"></script>
 <script src="/web/map.js"></script>
-<script src="/web/m.js"></script>
+<script src="/web/m.js?v=6"></script>
+<script src="/web/share.js?v=6"></script>
+<script type="module" src="/web/bim.js?v=6"></script>
 </body>
 </html>
