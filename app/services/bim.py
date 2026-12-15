@@ -376,7 +376,7 @@ def items() -> list[dict[str, Any]]:
     extra = _shelves_3d_only(m)
     per_shelf: dict[str, int] = {}
     out = []
-    for p in pins():
+    for p in sorted(pins(), key=lambda p: not p.get("misplaced")):  # wrong boxes take the top deck, where they show
         place = p.get("place") if p.get("seen") else None
         pos, spread = None, 0.0
         if place:
@@ -422,7 +422,9 @@ def hide_3d_only(data: dict[str, Any]) -> dict[str, Any]:
     data["pins"] = [p for p in data["pins"] if p["id"] not in ids]
     data["off_map"] = [p for p in data["off_map"] if p["id"] not in ids]
     for lv in data["levels"]:
-        lv["items"] -= sum(1 for p in gone if p["level"] == lv["level"])
+        here = [p for p in gone if p["level"] == lv["level"]]
+        lv["items"] -= len(here)
+        lv["misplaced"] -= sum(1 for p in here if p["misplaced"])
     return data
 
 

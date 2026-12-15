@@ -11,7 +11,7 @@ def test_counts_cover_every_item_once(site):
     d = goods.overview()
     ours = [r for r in d["goods"] if r["source"] == "site"]
     assert len(ours) == 154 and len({r["id"] for r in ours}) == 154
-    assert sum(r["group"] == "placed" for r in ours) == 144 and sum(r["status"] == "due" for r in ours) == 10
+    assert sum(r["group"] == "placed" for r in ours) == 135 and sum(r["status"] == "misplaced" for r in ours) == 9 and sum(r["status"] == "due" for r in ours) == 10
     assert sum(g["count"] for g in d["groups"]) == len(d["goods"]) + len(d["unknown"])
     assert all(r["item"] and r["where"] and r["goes_to"] for r in d["goods"])
 

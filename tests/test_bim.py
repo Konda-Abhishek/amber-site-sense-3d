@@ -93,17 +93,20 @@ def test_bigger_rooms_fit_every_shelf_and_prop(site):
         assert s["x0"] <= p["x0"] and p["x1"] <= s["x1"] and s["z0"] <= p["z0"] and p["z1"] <= s["z1"], p["id"]
 
 
-def test_stock_sits_on_its_own_shelf(site):
-    its = [i for i in bim.items() if i["place"] in NEW_SHELVES]
-    assert len(its) == 144 and all(i["status"] == "ok" and i["accuracy"] == "exact" and i["spread"] == 0 for i in its)
+def test_stock_is_where_it_was_scanned(site):
+    its = [i for i in bim.items() if i["should_be_place"] in NEW_SHELVES]
+    assert len(its) == 144 and all(i["accuracy"] == "exact" and i["spread"] == 0 for i in its)
     assert len({tuple(i["pos"].values()) for i in its}) == 144  # no two boxes in the same slot
     racks = {r["id"]: r for r in bim.model()["racks"]}
     for i in its:
         r = racks[i["place"]]
-        assert i["place"] == i["should_be_place"]
+        assert (i["status"] == "ok") == (i["place"] == i["should_be_place"]) == (not i["misplaced"])
         assert int(i["pos"]["y"] // bim.FLOOR_H) == r["level"]  # web/bim.js picks the floor from the height like this
         assert r["x0"] < i["pos"]["x"] < r["x1"] and r["z0"] < i["pos"]["z"] < r["z1"]
-
+    wrong = {i["id"]: i for i in its if i["misplaced"]}
+    assert len(wrong) == 9 and {i["level"] for i in wrong.values()} == {0, 1, 2, 3, 4}  # some on every floor
+    assert wrong["HV5122"]["status_word"] == "Wrong shelf" and wrong["FM5212"]["status_word"] == "Wrong floor"
+    assert wrong["HV5122"]["should_pos"] and wrong["HV5122"]["place"] == "L0-G4"
 
 def test_route_to_every_new_shelf(site):
     A = bim.model()["anchors"]
@@ -123,7 +126,7 @@ def test_stock_is_not_a_truck_and_answers_read_well(site):
 
     assert not any("DEL-35" in b["delivery_id"] for b in deliveries.expected_arrivals().data["bookings"])
     st = deliveries.status("DEL-3501")
-    assert st.status == "ok" and "6 of 6 cartons are stored" in st.answer
+    assert st.status == "ok" and "5 of 6 cartons are stored" in st.answer  # PC5012 is on the wrong shelf
     e = T.call("show_on_map", {"item": "smoke detector"})
     assert "Level 2, Shelf B8" in e.answer and "3D site view" in e.answer and len(e.data["ui_action"]["pin_ids"]) == 2
 
@@ -138,6 +141,7 @@ def test_every_floor_has_stock_and_the_2d_map_is_as_before(site):
     c = TestClient(app)
     for lv in (0, 2, 3):
         d = c.get("/api/map", params={"level": lv}).json()
-        assert d["off_map"] == [] and all(x["items"] == 0 for x in d["levels"]) and not [p for p in d["pins"] if p["kind"] != "alert"]
+        assert d["off_map"] == [] and all(x["items"] == x["misplaced"] == 0 for x in d["levels"]) and not [p for p in d["pins"] if p["kind"] != "alert"]
+    assert c.get("/api/map").json()["level"] == 0  # wrong boxes on 3D-only shelves do not move the 2D map
     e = T.call("find_material", {"query": "what's on shelf D3"})
     assert "Refrigerant cylinder" in e.answer and "Level 4, Shelf D3" in e.answer

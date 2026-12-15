@@ -14,7 +14,12 @@ router = APIRouter(prefix="/api/map")
 def get_map(level: int | None = None):
     if level is not None and level not in sitemap.levels():
         raise HTTPException(404, f"No map for level {level}")
-    return bim.hide_3d_only(sitemap.map_data(level))  # the 2D map shows what it always did
+    data = bim.hide_3d_only(sitemap.map_data(level))  # the 2D map shows what it always did
+    if level is None:  # open on the first floor with a wrong box that this map can draw
+        first = next((lv["level"] for lv in data["levels"] if lv["misplaced"]), data["levels"][0]["level"])
+        if first != data["level"]:
+            data = bim.hide_3d_only(sitemap.map_data(first))
+    return data
 
 
 @router.get("/route")
