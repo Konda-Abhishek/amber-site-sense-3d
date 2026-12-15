@@ -157,6 +157,8 @@ function amberCard(e, h = {}) {
   if (d.clip && h.clip) btns.push(`<button data-b="clip">▶ Clip</button>`);
   if (d.map && h.bim && (d.map.pin_ids || []).length) btns.push(`<button data-b="bim">🧊 3D</button>`);
   if (d.map && h.map) btns.push(`<button data-b="map">🗺 Map</button>`);
+  const boxId = window.openChallan && ((d.map || {}).pin_ids || []).find((i) => isBox(i));
+  if (boxId) btns.push(`<button data-b="challan">📄 Challan</button>`);
   if (d.camera_id && h.camera && !(d.ui_actions || []).some((u) => u.type === "open_camera")) btns.push(`<button data-b="cam">📷 Camera</button>`);
   card.innerHTML = `<div class="a-text">${esc(e.answer)}</div>
     ${(d.choices || []).length ? `<div class="a-choices">${d.choices.map((c, i) => `<button class="choice" data-c="${i}">${esc(c.label)}</button>`).join("")}</div>` : ""}
@@ -175,6 +177,7 @@ function amberCard(e, h = {}) {
     const k = b.dataset.b;
     if (k === "steps") { const s = card.querySelector(".a-steps"); s.classList.toggle("hidden"); b.setAttribute("aria-expanded", String(!s.classList.contains("hidden"))); }
     if (k === "src") { const s = card.querySelector(".a-sources"); s.classList.toggle("hidden"); b.setAttribute("aria-expanded", String(!s.classList.contains("hidden"))); }
+    if (k === "challan") openChallan(boxId);
     if (k === "clip") h.clip(d.clip, d.clip.text || e.answer);
     if (k === "map") h.map(d.map);
     if (k === "bim") h.bim(d.map);

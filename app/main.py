@@ -18,7 +18,7 @@ from app.jobs import JobLoop
 from app.mcp_auth import MCPAuth
 from app.mcp_server import mcp
 from app.routers import bim, core, maps, network, shared
-from app.settings import OUTPUT, PROOF, ROOT, SNAPSHOTS
+from app.settings import DATA, OUTPUT, PROOF, ROOT, SNAPSHOTS
 from app.vision.worker import MANAGER
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s", datefmt="%H:%M:%S")
@@ -64,6 +64,7 @@ app.mount("/web", StaticFiles(directory=ROOT / "web"), name="web")
 app.mount("/snapshots", StaticFiles(directory=SNAPSHOTS), name="snapshots")
 app.mount("/proof", StaticFiles(directory=PROOF), name="proof")
 app.mount("/output", StaticFiles(directory=OUTPUT), name="output")
+app.mount("/challans", StaticFiles(directory=DATA / "challans"), name="challans")
 app.mount("/videos", StaticFiles(directory=VIDEOS), name="videos")
 
 

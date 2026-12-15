@@ -8,14 +8,46 @@ class SiteMap {
   constructor(root, { role = () => null, onClip = null, compact = false } = {}) {
     this.root = root; this.role = role; this.onClip = onClip; this.compact = compact;
     this.level = null; this.data = null; this.sel = null; this.focus = []; this.route = null; this.here = null; this.hereName = "";
-    root.classList.add("sitemap");
+    root.classList.add("sitemap"); if (!compact) root.classList.add("wide");
     root.innerHTML = `<div class="map-top"><div class="seg map-levels" role="tablist"></div><span class="map-here small muted"></span></div>
+      ${compact ? "" : '<div class="map-find"><input type="search" placeholder="Find an item, box code or shelf" aria-label="Find an item on the map"><div class="map-hits"></div></div>'}
       <div class="map-wrap"><svg class="map-svg" role="img" aria-label="Site plan"></svg></div>
       <div class="map-legend small muted"><span><i class="lg-pin"></i> seen on that shelf</span><span><i class="lg-circle"></i> seen only near there</span>
         <span><i class="lg-goal"></i> where it goes</span><span><i class="lg-here"></i> you are here</span></div>
       <div class="map-panel card hidden" aria-live="polite"></div>
       <div class="map-lists small"></div>`;
     this.$ = (s) => root.querySelector(s);
+    const q = this.$(".map-find input");
+    if (q) { q.oninput = () => this.search(q.value); q.onkeydown = (ev) => { if (ev.key === "Enter") this.$(".map-hits button")?.click(); if (ev.key === "Escape") { q.value = ""; this.search(""); } }; }
+  }
+
+  // ---- find any item: pinned here when this plan draws its place, otherwise its place and challans in the panel
+  async search(text) {
+    const q = text.trim().toLowerCase(), box = this.$(".map-hits");
+    this.asked = q;
+    if (!q) { box.innerHTML = ""; return; }
+    const { items } = await api("/api/bim/items");
+    if (this.asked !== q) return;
+    const hits = items.filter((i) => [i.id, i.title, i.place_name, i.should_be].some((x) => String(x || "").toLowerCase().includes(q)));
+    box.innerHTML = hits.slice(0, 8).map((i) => `<button data-id="${esc(i.id)}"><span class="chip ${esc(i.status)}">${esc(i.status_word)}</span> <b>${esc(i.title)}</b> <span class="muted">${esc(i.id)} · ${esc(i.place_name || "not seen yet")}</span></button>`).join("")
+      + (hits.length > 8 ? `<div class="small muted">${hits.length - 8} more. Type more to narrow it down.</div>` : hits.length ? "" : '<div class="small muted">No item matches.</div>');
+    box.querySelectorAll("button").forEach((b) => (b.onclick = () => { box.innerHTML = ""; this.find(b.dataset.id, items); }));
+  }
+  async find(id, items = null) {
+    const it = (items || (await api("/api/bim/items")).items).find((i) => i.id === id);
+    if (!it) return;
+    this.route = null;
+    if (it.on_map && it.place && this.data.levels.some((l) => l.level === it.level)) { await this.load(it.level, { pins: [id] }); if (this.pin(id)) return; }
+    this.sel = null; this.focus = []; this.render();
+    const box = this.$(".map-panel");
+    box.classList.remove("hidden");
+    box.innerHTML = `<div class="row"><span class="chip ${esc(it.status)}">${esc(it.status_word)}</span><b>${esc(it.title)}</b> <span class="muted">${esc(it.id)}</span></div>
+      <div class="kvs"><div><span class="muted">Goes to</span> ${esc(it.should_be || "-")}</div><div><span class="muted">Last seen</span> ${it.place_name ? `at ${esc(it.place_name)} at ${esc(it.last_seen_time || "")}` : "not seen on a floor yet"}</div></div>
+      ${it.place_name ? '<div class="small muted">That place is not drawn on the 2D map.</div>' : ""}<div class="map-proof"></div>
+      <div class="row map-actions">${typeof open3d === "function" ? '<button class="primary" data-a="3d">See in 3D</button>' : ""}<button data-a="close">✕</button></div>`;
+    challanProof(box.querySelector(".map-proof"), id);
+    box.querySelectorAll("button[data-a]").forEach((b) => (b.onclick = () => (b.dataset.a === "3d" ? open3d({ items: [id] }) : this.hidePanel())));
+    box.scrollIntoView({ block: "nearest" });
   }
 
   setHere(placeId, label, level = null) { this.here = placeId; this.hereName = label || ""; this.hereLv = level; this.route = null; if (this.data) this.render(); }
@@ -123,8 +155,9 @@ class SiteMap {
       g.addEventListener("keydown", (ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); go(); } });
     });
     const unseen = d.unseen || [], off = d.off_map || [];
-    this.$(".map-lists").innerHTML = (unseen.length ? `<div><b>Not placed on the map yet</b> (never seen on a floor): ${unseen.map((p) => `${esc(p.title)} <span class="muted">(${esc(p.status_word)}, goes to ${esc(p.should_be)})</span>`).join("; ")}</div>` : "")
+    this.$(".map-lists").innerHTML = (unseen.length ? `<div><b>Not placed on the map yet</b> (never seen on a floor): ${unseen.map((p) => `<button class="link map-unseen" data-id="${esc(p.id)}">${esc(p.title)}</button> <span class="muted">(${esc(p.status_word)}, goes to ${esc(p.should_be)})</span>`).join("; ")}</div>` : "")
       + (off.length ? `<div><b>On a level not drawn yet:</b> ${off.map((p) => `${esc(p.title)} (${esc(p.place_name)})`).join("; ")}</div>` : "");
+    this.root.querySelectorAll(".map-unseen").forEach((b) => (b.onclick = () => this.find(b.dataset.id)));
   }
 
   select(id) { this.sel = id; this.render(); this.showPanel(this.pin(id)); }
@@ -144,6 +177,7 @@ class SiteMap {
         <div class="kvs"><div><span class="muted">Goes to</span> ${esc(p.should_be)}</div>
         <div><span class="muted">Last seen</span> at ${esc(p.place_name)}${acc ? ` <span class="muted">(${esc(acc)})</span>` : ""} at ${esc(p.last_seen_time)} · ${esc(p.source)}</div>
         <div><span class="muted">How sure</span> <span class="chip ${p.confidence >= 0.75 ? "ok" : p.confidence >= 0.4 ? "warn" : "crit"}">${Math.round(p.confidence * 100)}%</span></div></div>
+        <div class="map-proof"></div>
         <div class="row map-actions">
           ${p.clip ? `<button data-a="clip">▶ Clip</button>` : ""}
           <button class="primary" data-a="nav">Navigate</button>
@@ -151,6 +185,7 @@ class SiteMap {
           ${p.kind === "item" ? `<button data-a="light">Light up shelf</button><button data-a="found">Found / moved it</button><button class="danger" data-a="nothere">Not here</button>` : ""}
           <button data-a="close" aria-label="Close">✕</button></div>
         <div class="map-found hidden row"></div><ol class="map-steps"></ol><div class="map-msg small"></div>`;
+      challanProof(box.querySelector(".map-proof"), p.id).then(() => box.scrollIntoView({ block: "nearest", behavior: "smooth" }));
     }
     const msg = (t) => { const m = box.querySelector(".map-msg"); if (m) m.textContent = t; };
     box.querySelectorAll("button[data-a]").forEach((b) => (b.onclick = async () => {

@@ -429,8 +429,8 @@ function goodsRender() {
     <td><b>${esc(r.item)}</b>${gdDemo(r)}<div class="muted small">${esc(r.id)} · ${r.pieces} ${r.pieces === 1 ? "piece" : "pieces"}${r.supplier ? " · " + esc(r.supplier) : ""}</div></td>
     <td><span class="chip ${GD_CHIP[r.group]}">${esc(r.status_word)}</span></td>
     <td>${esc(r.where)}<div class="muted small">${gdWhen(r.seen_at)}</div></td><td>${esc(r.goes_to)}</td>
-    <td>${esc(r.next_step)}${r.on_3d ? `${r.next_step ? "<br>" : ""}<button class="gd-3d" data-id="${esc(r.id)}">See in 3D</button>` : ""}</td></tr>`).join("")}</tbody></table></div>` : '<p class="muted">Nothing matches. Clear the search or pick another group.</p>');
-  $$("#gd-goods .gd-3d").forEach((b) => (b.onclick = () => open3d({ items: [b.dataset.id] })));
+    <td>${esc(r.next_step)}${r.on_3d ? `${r.next_step ? "<br>" : ""}<button class="gd-3d" data-id="${esc(r.id)}">See in 3D</button>` : ""}${r.source === "site" && isBox(r.id) ? ` <button class="gd-3d gd-ch" data-id="${esc(r.id)}">Challan</button>` : ""}</td></tr>`).join("")}</tbody></table></div>` : '<p class="muted">Nothing matches. Clear the search or pick another group.</p>');
+  $$("#gd-goods .gd-3d").forEach((b) => (b.onclick = () => (b.classList.contains("gd-ch") ? openChallan(b.dataset.id) : open3d({ items: [b.dataset.id] }))));
   const unk = gd.unknown.filter(fits), showUnk = gdGroup === "unknown" || (!gdGroup && !sel.value);
   $("#gd-unknown").innerHTML = !showUnk ? "" : `<div class="section-head"><h2>Unknown packages <span class="muted">(${unk.length})</span></h2></div>` + (unk.length ? `<div class="grid">${unk.map((u) => `<div class="card gd-unk">
     ${u.photo ? `<img src="${esc(u.photo)}" alt="Camera picture of the package">` : ""}<h3>${esc(u.looks_like)}${gdDemo(u)}</h3>
