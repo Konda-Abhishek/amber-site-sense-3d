@@ -439,7 +439,10 @@ class Bim3D {
     this.pin = g; this.pinRing = ring; this.pinY = y;
     this.anim(900, (t) => { g.position.y = y + 14 * (1 - bounce(t)); });
   }
-  clearPin() { for (const o of [this.pin, this.pinRing, ...(this.extra || [])]) o && this.scene.remove(o); this.pin = this.pinRing = null; this.extra = []; }
+  clearPin() {
+    for (const o of this.extra || []) o.traverse((x) => x.isCSS2DObject && x.element.remove()); // labels are page elements: removing the group alone leaves them behind
+    for (const o of [this.pin, this.pinRing, ...(this.extra || [])]) o && this.scene.remove(o); this.pin = this.pinRing = null; this.extra = [];
+  }
   markOthers(ids) { // the other matching boxes: smaller pins, no route
     for (const id of ids) {
       const it = this.items.find((x) => x.id === id); const p = it && (it.pos || it.should_pos); if (!p) continue;
@@ -542,7 +545,8 @@ class Bim3D {
     const lv = Math.max(0, Math.floor(tgt.y / this.model.floor_h));
     this.clearFocus();
     if (fly) await this.home(true);
-    this.setLevel(lv === 0 ? null : lv); this.followList(lv);
+    this.setLevel(lv); // cut away every floor above it, for the ground floor too
+    this.followList(lv);
     if (r) this.drawRoute(r);
     if (fly) await this.flyTo(tgt.clone(), tgt.clone().add(new THREE.Vector3(-20, 25, 24)), 1900);
     this.dropPin(tgt.x, tgt.y, tgt.z, it ? STATUS[it.status] || 0x16a34a : 0x16a34a);
@@ -559,7 +563,7 @@ class Bim3D {
       <div class="small">${seen ? `${it.accuracy === "exact" ? "On" : it.accuracy === "room" ? "In" : "Near"} <b>${esc(it.place_name)}</b> · ${esc(it.last_seen_time || "")}${it.source ? ` · ${esc(it.source)}` : ""}` : "Not seen on site yet."}</div>
       <div class="small muted">Should be: ${esc(it.should_be || "-")}${it.confidence != null && seen ? ` · confidence ${Number(it.confidence).toFixed(2)}` : ""}</div>
       ${it.spread ? '<div class="small muted">Shaded circle: only seen passing there, not on a shelf.</div>' : ""}
-      ${others.length ? `<div class="small" style="margin-top:6px">Also matching: ${others.map((o) => { const x = this.items.find((i) => i.id === o); return `<button class="link bim-other" data-id="${esc(o)}">${esc(x ? (x.place_name || x.should_be || x.title) : o)}</button>`; }).join(" · ")}</div>` : ""}
+      ${others.length ? `<div class="small" style="margin-top:6px">Also matching: ${others.map((o) => { const x = this.items.find((i) => i.id === o); return `<button class="link bim-other" data-id="${esc(o)}">${esc(x ? (x.title !== it.title ? x.title : x.place_name || x.should_be || x.title) : o)}</button>`; }).join(" · ")}</div>` : ""}
       <div class="row" style="margin-top:8px">${it.clip ? '<button class="primary bim-clip">▶ Clip</button>' : ""}${it.on_map === false ? "" : '<button class="bim-map">🗺 2D map</button>'}</div>`;
     box.classList.remove("hidden");
     box.querySelector(".bim-x").onclick = () => box.classList.add("hidden");
@@ -620,7 +624,8 @@ class Bim3D {
       if (e.key !== "Enter") return;
       const v = q.value.trim().toLowerCase(); if (!v) return;
       const hit = this.items.find((i) => i.id.toLowerCase() === v) || this.items.find((i) => i.title.toLowerCase().includes(v));
-      if (hit) this.showItem(hit.id); else window.bimHooks?.say?.(`where is ${q.value.trim()}`);
+      const at = hit ? [] : this.items.filter((i) => (i.place_name || "").toLowerCase() === v || (/^(shelf )?[a-z]\d$/.test(v) && (i.place_name || "").toLowerCase().endsWith(`shelf ${v.slice(-2)}`)));
+      if (hit) this.showItem(hit.id); else if (at.length) this.showItem(at[0].id, { others: at.slice(1).map((i) => i.id) }); else window.bimHooks?.say?.(`where is ${q.value.trim()}`);
     };
   }
   followList(lv) { if (this.listLevel != null && this.listLevel !== lv) { this.listLevel = lv; this.renderList(); } } // keep a filtered list on the floor in view
