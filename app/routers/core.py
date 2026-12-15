@@ -38,6 +38,14 @@ def find_q(q: str) -> dict:
     return _dump(find.find_material(q))
 
 
+@router.get("/goods")
+def goods_overview() -> dict:
+    """What is placed, not placed, needs attention or is unknown (tracked items plus marked demo entries)."""
+    from app.services import goods
+
+    return goods.overview()
+
+
 @router.get("/cartons")
 def cartons_list() -> dict:
     t0 = time.perf_counter()
