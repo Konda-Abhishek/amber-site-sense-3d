@@ -586,8 +586,10 @@ class Bim3D {
       <div class="small muted">Should be: ${esc(it.should_be || "-")}${it.confidence != null && seen ? ` · confidence ${Number(it.confidence).toFixed(2)}` : ""}</div>
       ${it.spread ? '<div class="small muted">Shaded circle: only seen passing there, not on a shelf.</div>' : ""}
       ${others.length ? `<div class="small" style="margin-top:6px">Also matching: ${others.map((o) => { const x = this.items.find((i) => i.id === o); return `<button class="link bim-other" data-id="${esc(o)}">${esc(x ? (x.title !== it.title ? x.title : x.place_name || x.should_be || x.title) : o)}</button>`; }).join(" · ")}</div>` : ""}
+      <div class="bim-proof"></div>
       <div class="row" style="margin-top:8px">${it.clip ? '<button class="primary bim-clip">▶ Clip</button>' : ""}${it.on_map === false ? "" : '<button class="bim-map">🗺 2D map</button>'}</div>`;
     box.classList.remove("hidden");
+    window.challanProof?.(box.querySelector(".bim-proof"), it.id);
     box.querySelector(".bim-x").onclick = () => box.classList.add("hidden");
     const clip = box.querySelector(".bim-clip"); if (clip) clip.onclick = () => window.bimHooks?.clip?.(it.clip, it.title);
     const map = box.querySelector(".bim-map"); if (map) map.onclick = () => window.bimHooks?.map?.(it);

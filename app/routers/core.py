@@ -38,6 +38,17 @@ def find_q(q: str) -> dict:
     return _dump(find.find_material(q))
 
 
+@router.get("/challans/{item_id}")
+def challan_proof(item_id: str) -> dict:
+    """Where an item is, with its box challan and delivery challan as proof."""
+    from app.services import challans
+
+    p = challans.proof(item_id)
+    if p is None:
+        raise HTTPException(404, f"No item {item_id}")
+    return p
+
+
 @router.get("/goods")
 def goods_overview() -> dict:
     """What is placed, not placed, needs attention or is unknown (tracked items plus marked demo entries)."""
