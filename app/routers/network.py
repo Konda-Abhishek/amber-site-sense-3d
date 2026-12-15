@@ -65,6 +65,14 @@ def alert_resolve(alert_id: int, body: ActIn) -> dict:
     return alerts.to_dict(a, alerts.get(alert_id)[1], display=True)
 
 
+@router.post("/alerts/{alert_id}/moved")
+def alert_moved(alert_id: int, body: ActIn) -> dict:
+    """'Done, box moved' on a move request: records the box on the requested shelf, then resolves the alert."""
+    from app.amber import actions as A
+
+    return A.move_done(alert_id, body.actor, body.note).model_dump()
+
+
 @router.post("/alerts/{alert_id}/comment")
 def alert_comment(alert_id: int, body: ActIn) -> dict:
     alerts.comment(alert_id, body.actor, body.note or "")
@@ -310,7 +318,7 @@ def amber_confirm(body: ConfirmIn) -> dict:
         raise HTTPException(400, "only write tools need confirming")
     args = {k: v for k, v in body.args.items() if k != "actor"}
     args["confirm"] = True
-    if body.tool in ("notify_role", "report_damage", "confirm_vehicle_match"):
+    if body.tool in ("notify_role", "report_damage", "confirm_vehicle_match", "request_move", "flag_instruction"):
         args["actor"] = body.role or "DASHBOARD"
     token = actx.set_current(actx.make(body.role, None, body.history_id))
     try:
@@ -319,6 +327,37 @@ def amber_confirm(body: ConfirmIn) -> dict:
         actx.reset(token)
     actx.remember(body.history_id, {"user": f"(confirmed {body.tool})", "reply": e.answer, "tools": [body.tool],
                                     "status": e.status})
+    from app.amber import harness
+
+    harness.record_turn(harness.step(e, body.role, "confirm", body.tool))
+    return e.model_dump()
+
+
+class InstructionIn(BaseModel):
+    text: str
+    role: str | None = None
+    to: str | None = None
+
+
+@router.post("/instructions/preview")
+def instruction_preview(body: InstructionIn) -> dict:
+    """The recorder's first step: the words heard (speech-to-text runs on the device) -> who gets them. Sends
+    nothing: the preview carries a confirm_call for POST /api/amber/confirm."""
+    from app.amber import actions as A
+    from app.amber import context as actx
+
+    from app.amber import harness
+
+    token = actx.set_current(actx.make(body.role, None, None))
+    try:
+        e = A.flag_instruction(body.text, to=body.to)
+    finally:
+        actx.reset(token)
+    d = e.data
+    harness.record_turn(harness.step(e, body.role, "recorder_preview",
+                                     (d.get("confirm_call") or {}).get("tool") or "flag_instruction"))
+    if d.get("needs_confirmation"):
+        d["confirm"] = {**d["confirm_call"], "preview": e.answer, "fields": d.get("preview_fields")}
     return e.model_dump()
 
 

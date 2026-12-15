@@ -1,14 +1,14 @@
 {
   "_MOCK": "MOCK Last Mile calendar. Kaya's real API is not public; Amber writes arrivals here.",
-  "generated_at": "2026-12-04T17:10:50+05:30",
+  "generated_at": "2026-12-15T22:28:59+05:30",
   "bookings": [
     {
       "booking_id": "BK-2211",
       "delivery_id": "DEL-2211",
       "carrier": "Coastline Freight (sample)",
       "gate": "GATE-1",
-      "slot_start": "2026-12-04T17:12:50+05:30",
-      "slot_end": "2026-12-04T17:40:50+05:30",
+      "slot_start": "2026-12-15T22:30:59+05:30",
+      "slot_end": "2026-12-15T22:58:59+05:30",
       "status": "scheduled",
       "actual_arrival": null,
       "actual_gate": null,
@@ -19,8 +19,8 @@
       "delivery_id": "DEL-2190",
       "carrier": "Heavy Haul Co (sample)",
       "gate": "GATE-2",
-      "slot_start": "2026-12-04T17:15:50+05:30",
-      "slot_end": "2026-12-04T17:50:50+05:30",
+      "slot_start": "2026-12-15T22:33:59+05:30",
+      "slot_end": "2026-12-15T23:08:59+05:30",
       "status": "scheduled",
       "actual_arrival": null,
       "actual_gate": null,
@@ -31,27 +31,27 @@
       "delivery_id": "DEL-2230",
       "carrier": "Volt Logistics (sample)",
       "gate": "GATE-2",
-      "slot_start": "2026-12-04T16:10:50+05:30",
-      "slot_end": "2026-12-04T17:09:50+05:30",
+      "slot_start": "2026-12-15T21:28:59+05:30",
+      "slot_end": "2026-12-15T22:27:59+05:30",
       "status": "not_arrived",
       "actual_arrival": null,
       "actual_gate": null,
       "exceptions": [
         {
-          "at": "2026-12-04T17:10:55+05:30",
-          "note": "DEL-2230 (Volt Logistics) has not arrived. Slot 16:10-17:09 at Gate 2 South has passed; no matching vehicle at any gate."
+          "at": "2026-12-15T22:29:02+05:30",
+          "note": "DEL-2230 (Volt Logistics) has not arrived. Slot 21:28-22:27 at Gate 2 South has passed; no matching vehicle at any gate."
         }
       ],
       "updated_by": "amber-site-sense",
-      "updated_at": "2026-12-04T17:10:55+05:30"
+      "updated_at": "2026-12-15T22:29:02+05:30"
     },
     {
       "booking_id": "BK-2245",
       "delivery_id": "DEL-2245",
       "carrier": "Metro Haulage (sample)",
       "gate": "GATE-1",
-      "slot_start": "2026-12-04T17:10:50+05:30",
-      "slot_end": "2026-12-04T17:55:50+05:30",
+      "slot_start": "2026-12-15T22:28:59+05:30",
+      "slot_end": "2026-12-15T23:13:59+05:30",
       "status": "scheduled",
       "actual_arrival": null,
       "actual_gate": null,

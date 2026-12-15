@@ -45,7 +45,8 @@ def test_tools_carry_safety_hints():
     from app.mcp_server import mcp
 
     tools = {t.name: t for t in asyncio.run(mcp.list_tools())}
-    assert len(tools) == 20  # 12 original + 8 Phase 3 tools
+    assert len(tools) == 21  # 12 original + 8 Phase 3 tools + record_instruction
+    assert tools["record_instruction"].annotations.readOnlyHint is True  # only a link; the person confirms there
     assert tools["vehicle_status"].annotations.readOnlyHint is True
     for w in ("confirm_vehicle_match", "report_damage", "post_supervisor_alert", "locate", "verify_equipment", "notify_role"):
         assert tools[w].annotations.readOnlyHint is False

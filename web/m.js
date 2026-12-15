@@ -191,6 +191,7 @@ const mHooks = {
   map: (m) => { setMode("map"); mMap.load(m.level, { pins: m.pin_ids || [], place: m.place }); },
   bim: (m) => open3d({ items: m.pin_ids || [], level: m.level }),
   camera: (id) => { const b = document.createElement("div"); b.innerHTML = `<img alt="Live camera" src="/api/cameras/${encodeURIComponent(id)}/frame.jpg?t=${Date.now()}" style="width:100%;border-radius:12px">`; $("#ask-out").appendChild(b); },
+  record: (to) => { const b = document.createElement("div"); $("#ask-out").appendChild(b); voiceRecorder(b, { role: who, to, title: "Instruction for a supervisor" }); b.scrollIntoView({ block: "nearest" }); },
   role: () => who(), history_id: HID,
 };
 async function ask(text, shown) {
@@ -203,10 +204,12 @@ async function ask(text, shown) {
       if (u.type === "show_on_map") { if ((u.pin_ids || []).length) open3d({ items: u.pin_ids }); else mHooks.map({ level: u.level, pin_ids: u.pin_ids, place: u.place }); } // "where is the box": 3D fly-in, like the dashboard
       if (u.type === "play_clip") mHooks.clip(u.clip);
       if (u.type === "open_camera") mHooks.camera(u.camera_id);
+      if (u.type === "record_instruction") mHooks.record(u.to);
     }
   } catch (err) { $("#ask-out").insertAdjacentHTML("beforeend", `<div class="bubble amber">${esc(err.message)}</div>`); }
   $("#ask-out").lastElementChild.scrollIntoView({ block: "nearest" });
 }
+$("#ask-rec").onclick = () => mHooks.record(null);
 $("#ask-go").onclick = () => { ask($("#ask-in").value.trim()); $("#ask-in").value = ""; };
 $("#ask-in").onkeydown = (ev) => { if (ev.key === "Enter") $("#ask-go").click(); };
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;

@@ -122,14 +122,17 @@ def evidence_pack(delivery_id: str) -> Envelope:
 
 
 from app.amber import actions as A  # noqa: E402
+from app.amber import search as S  # noqa: E402
 
 # the 12 original tools (MCP contract) + app actions and vague-question tools (Phase 3)
 CORE = (expected_arrivals, vehicle_status, confirm_vehicle_match, find_material, where_does_this_go, locate,
         delivery_status, report_damage, verify_equipment, list_open_alerts, post_supervisor_alert, evidence_pack)
-EXTRA = (A.open_camera, A.play_clip, A.camera_control, A.filter_view, A.show_on_map, A.notify_role,
-         A.search_everything, A.site_summary, A.explain_alert, A.item_history)
+EXTRA = (A.open_camera, A.play_clip, A.camera_control, A.filter_view, A.show_on_map, A.notify_role, A.request_move,
+         A.flag_instruction, A.record_instruction,
+         A.search_everything, A.site_summary, A.explain_alert, A.item_history, S.find_item)
 TOOLS: dict[str, Callable[..., Envelope]] = {f.__name__: f for f in (*CORE, *EXTRA)}
-WRITE_TOOLS = ("report_damage", "post_supervisor_alert", "confirm_vehicle_match", "notify_role")
+WRITE_TOOLS = ("report_damage", "post_supervisor_alert", "confirm_vehicle_match", "notify_role", "request_move",
+               "flag_instruction")
 UI_ONLY = ("camera_control", "filter_view")  # need a screen: not offered over MCP
 
 # Parameter specs: type ("string" | "integer" | "number" | "boolean" | "object"), "?" = optional, then a hint.
@@ -163,10 +166,20 @@ PARAMS: dict[str, dict[str, tuple[str, str]]] = {
     "notify_role": {"role": ("string", "Who: 'L3 supervisor', 'gate supervisor', 'logistics lead'"),
                     "message": ("string", "The message, in the person's words"),
                     "confirm": ("boolean?", "Always false from chat; the person taps Confirm")},
+    "request_move": {"carton": ("string", "Box code as said, e.g. BV2401 or 'B V 2 4 0 1'"),
+                     "shelf": ("string", "Target shelf as said, e.g. L2-B3 or 'L 2 B 3'"),
+                     "confirm": ("boolean?", "Always false from chat; the person taps Confirm")},
+    "flag_instruction": {"text": ("string", "The instruction, in the person's words"),
+                         "to": ("string?", "Who, only if said: 'L3 supervisor', 'SUP-L2'"),
+                         "confirm": ("boolean?", "Always false from chat; the person taps Confirm")},
+    "record_instruction": {"to": ("string?", "Who it is for, only if said: 'L2 supervisor'")},
     "search_everything": {"query": ("string", "The person's words")},
     "site_summary": {"level": ("integer?", "0 = gates, 1-4 = level; omit for the whole site")},
     "explain_alert": {"id": ("string?", "Alert number; omit for the alert selected on screen")},
     "item_history": {"item": ("string", "Item words or carton code")},
+    "find_item": {"item": ("string", "Item words or carton code, e.g. 'AHU-3 damper kit'"),
+                  "max_cameras": ("integer?", "Cameras to check live (default 2)"),
+                  "budget_s": ("number?", "Seconds allowed for live checks (default 3)")},
 }
 SCHEMAS: dict[str, dict[str, Any]] = {n: {k: v[0] for k, v in p.items()} for n, p in PARAMS.items()}
 ENUMS = {("camera_control", "action"): ["play", "pause", "replay"],

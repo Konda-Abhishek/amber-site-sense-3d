@@ -35,6 +35,7 @@ function mine(a) { return (a.routed_to || []).includes(role) || (a.escalated_to 
 function actions(a) {
   if (a.status === "resolved") return "";
   let h = a.status === "open" ? `<button class="primary" data-act="ack" data-id="${a.id}">Acknowledge</button>` : "";
+  if (a.type === "move_request") h += `<button class="primary" data-act="moved" data-id="${a.id}">Done, box moved</button>`;
   h += `<button data-act="resolve" data-id="${a.id}">Resolve</button>`;
   if (a.type === "vehicle_wrong_gate") h += `<button data-act="redirect" data-bk="${a.booking_id}">Redirect driver</button>`;
   if (a.type === "vehicle_needs_confirm") {
@@ -62,6 +63,7 @@ async function act(b) {
   try {
     if (b.dataset.act === "ack") await api(`/api/alerts/${id}/ack`, { json: { actor: role } });
     if (b.dataset.act === "resolve") await api(`/api/alerts/${id}/resolve`, { json: { actor: role, note: prompt("Note (what was done)?") || "resolved" } });
+    if (b.dataset.act === "moved") { b.disabled = true; const e = await api(`/api/alerts/${id}/moved`, { json: { actor: role, note: prompt("Note (optional)") || null } }); toast({ type: "moved", severity: e.status === "ok" ? "info" : "warning", display: { headline: e.answer } }); }
     if (b.dataset.act === "redirect") await api(`/api/bookings/${b.dataset.bk}/redirect`, { json: { actor: role } });
     if (b.dataset.act === "confirm" || b.dataset.act === "reject") {
       const e = await api(`/api/vehicles/confirm`, { json: { read_id: +b.dataset.read, delivery_id: b.dataset.del, confirm: b.dataset.act === "confirm", actor: role } });
@@ -93,6 +95,7 @@ const sHooks = {
   clip: (clip, title, card) => { const box = document.createElement("div"); $("#chat").appendChild(box); miniClip(box, clip); box.scrollIntoView({ block: "nearest" }); },
   map: (m) => { $("#s-map").classList.remove("hidden"); sMap = sMap || new SiteMap($("#s-map"), { role: () => role, compact: true, onClip: (c) => sHooks.clip(c) }); sMap.load(m.level, { pins: m.pin_ids || [], place: m.place }).then(() => $("#s-map").scrollIntoView({ behavior: "smooth" })); },
   camera: (id) => { const box = document.createElement("div"); box.innerHTML = `<img class="snap-live" alt="Live camera" src="/api/cameras/${encodeURIComponent(id)}/frame.jpg?t=${Date.now()}" style="width:100%;border-radius:12px">`; $("#chat").appendChild(box); },
+  record: (to) => { const box = document.createElement("div"); $("#chat").appendChild(box); voiceRecorder(box, { role: () => role, to, title: "Instruction for a supervisor" }); box.scrollIntoView({ block: "nearest" }); },
   role: () => role, history_id: HID,
 };
 async function askAmber(text, shown) {
@@ -105,6 +108,7 @@ async function askAmber(text, shown) {
       if (u.type === "show_on_map") sHooks.map({ level: u.level, pin_ids: u.pin_ids, place: u.place });
       if (u.type === "play_clip") sHooks.clip(u.clip);
       if (u.type === "open_camera") sHooks.camera(u.camera_id);
+      if (u.type === "record_instruction") sHooks.record(u.to);
     }
   } catch (err) { $("#chat").insertAdjacentHTML("beforeend", `<div class="bubble amber">${esc(err.message)}</div>`); }
   $("#chat").lastElementChild.scrollIntoView({ block: "nearest" });

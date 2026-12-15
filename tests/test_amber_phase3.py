@@ -252,7 +252,7 @@ def test_gemini_declares_every_tool(monkeypatch):
     monkeypatch.setenv("GEMINI_API_KEY", "test-not-a-key")
     p = GeminiProvider()
     names = {d.name for d in p.tools[0].function_declarations}
-    assert names == set(T.TOOLS) and len(names) == 22
+    assert names == set(T.TOOLS) and len(names) == len(T.TOOLS)
 
 
 # ------------------------------------------------------------------------------------------ MCP

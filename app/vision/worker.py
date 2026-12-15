@@ -33,6 +33,7 @@ class CameraWorker(threading.Thread):
         self.fps = 0.0
         self.latency_ms = 0.0
         self.position_s = 0.0
+        self.frame_at = 0.0  # monotonic time of the last encoded frame (freshness for read-only checks)
         self.pipeline: CameraPipeline | None = None
         self.lock = threading.Lock()
 
@@ -123,6 +124,7 @@ class CameraWorker(threading.Thread):
                 vis = frame
             self.latency_ms = self.pipeline.latency_ms[-1] if self.pipeline.latency_ms else 0.0
             self.jpeg = self._encode(cv2.resize(vis, (960, int(960 * vis.shape[0] / vis.shape[1]))))
+            self.frame_at = time.monotonic()
             n += 1
             if time.monotonic() - t_fps >= 2:
                 self.fps = round(n / (time.monotonic() - t_fps), 1)

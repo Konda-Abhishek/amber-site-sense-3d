@@ -6,6 +6,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from app.amber import actions as A
 from app.amber import context as ctx
 from app.amber import resolve as R
 from app.amber import tools as T
@@ -73,6 +74,15 @@ class OfflineProvider(AmberProvider):
         other = ctx.resolve_other(low, c.get("history_id"))
         if other:
             return self.route(other["say"], c)
+        # ---- writes: ask a shelf's supervisor to move a box (preview only; the person confirms)
+        mv = A.parse_move(t)
+        if mv:
+            return [("request_move", {"carton": mv[0], "shelf": mv[1], "confirm": False})]
+        # ---- open the hold-to-talk recorder for an instruction to a supervisor
+        if re.search(r"\b(record|dictate|voice)\b.*\b(instruction|message|note)\b|\bflag\b.*\bsupervisor\b|"
+                     r"\bspeak an instruction\b", low):
+            who_m = re.search(r"\b(?:for|to) (?:the )?(.+?supervisor|.+?lead)\b", low)
+            return [("record_instruction", {"to": R.resolve_role(who_m.group(1)) if who_m else None})]
         # ---- writes: notify a role (preview only; the person confirms)
         m = re.search(r"^(?:please )?(?:notify|tell|message|ping|text|let)\s+(?:the\s+)?(.+?)(?:\s+know)?(?:\s+that|\s*:|\s*,|\s+to\s+|\s+about\s+)\s*(.+)$", low)
         if m and R.resolve_role(m.group(1)):
@@ -194,6 +204,12 @@ class OfflineProvider(AmberProvider):
         if "alert" in low:
             lv = _level(low, c)
             return [("list_open_alerts", {"zone_id": ("Z-GATE" if lv == 0 else f"Z-L{lv}") if lv is not None else None})]
+        m = re.match(r"^(?:i )?(?:can'?t|cannot|could ?n'?t|can not|am unable to) find\s+(?:the\s+|my\s+|a\s+)?(?:box|package|carton|parcel)?\s*(.*)$", low)
+        if m:  # "I can't find box DM0401": a missing-box investigation, not a destination question
+            return [("find_item", {"item": t[m.start(1):].strip() or t})]
+        m = re.match(r"^(?:please )?(?:go )?(?:find|search for|look for|track down)\s+(.+)$", low)
+        if m:  # a search: records first, then what a camera can prove now
+            return [("find_item", {"item": t[m.start(1):].strip()})]
         m = re.search(r"where (?:is|are|'s)\s+(.+?)\??$", low) or re.search(r"(?:find|locate)\s+(.+?)\??$", low)
         if m or code:
             q = code.group(1) if code else m.group(1)

@@ -39,6 +39,21 @@ function sourcesHtml(srcs) {
   return `<ul class="sources">${srcs.map((s) => `<li>${esc(s.type)}: <b>${esc(s.id)}</b>${s.ref ? " — " + esc(s.ref) : ""}${s.timestamp ? " @ " + esc(hhmm(s.timestamp)) : ""}${s.offset_s != null ? ` (clip +${s.offset_s}s)` : ""}${s.snapshot_url ? ` <a href="${esc(s.snapshot_url)}" target="_blank">crop</a>` : ""}</li>`).join("")}</ul>`;
 }
 
+// What Amber did for an answer: each tool it ran, in order, with its result. Tools that report their own steps
+// (the item search: delivery -> sightings -> cameras -> next) list them under the tool.
+const TOOL_WORDS = { find_item: "Searched for the item", find_material: "Looked up the item in the records", where_does_this_go: "Looked up where it goes",
+  item_history: "Read the item's history", search_everything: "Searched all records", site_summary: "Summarised the site", explain_alert: "Explained the alert",
+  delivery_status: "Checked the delivery", vehicle_status: "Checked the vehicle", expected_arrivals: "Read today's bookings", list_open_alerts: "Listed open alerts",
+  locate: "Lit the shelf", show_on_map: "Showed it on the map", open_camera: "Opened the camera", play_clip: "Found the clip", camera_control: "Controlled the cameras",
+  filter_view: "Filtered the screen", verify_equipment: "Checked the equipment", notify_role: "Prepared a message", request_move: "Prepared a move request",
+  flag_instruction: "Prepared an instruction", record_instruction: "Opened the recorder", report_damage: "Prepared a damage report" };
+function stepsOf(d) {
+  return (d.tool_calls || []).map((c) => { const t = (c.data || {})._tool || ""; return { title: TOOL_WORDS[t] || t.replace(/_/g, " ") || "Checked the records", status: c.status, steps: (c.data || {}).steps || [], answer: c.answer }; });
+}
+function stepsHtml(steps) {
+  return `<ol class="steps">${steps.map((s) => `<li><b>${esc(s.title)}</b> <span class="chip ${s.status === "ok" ? "ok" : "warn"}">${esc(s.status)}</span>${s.steps.length ? `<ol>${s.steps.map((x) => `<li>${esc(x)}</li>`).join("")}</ol>` : `<div class="muted small">${esc(s.answer)}</div>`}</li>`).join("")}</ol>`;
+}
+
 function envHtml(e) {
   return `<div class="result ${esc(e.status)}"><div class="row">${confChip(e.confidence, e.status)}<span class="muted small">${esc(e.model_info?.models?.join(", "))} · ${e.model_info?.latency_ms ?? 0} ms</span></div>
   <div class="big" style="font-size:1.15rem;margin-top:6px">${esc(e.answer)}</div>
@@ -137,6 +152,7 @@ function amberCard(e, h = {}) {
   card.className = `bubble amber acard ${esc(e.status)}`;
   const offline = d.provider_note === "AI offline";
   const nsrc = (e.sources || []).length;
+  const steps = stepsOf(d);
   const btns = [];
   if (d.clip && h.clip) btns.push(`<button data-b="clip">▶ Clip</button>`);
   if (d.map && h.bim && (d.map.pin_ids || []).length) btns.push(`<button data-b="bim">🧊 3D</button>`);
@@ -144,16 +160,20 @@ function amberCard(e, h = {}) {
   if (d.camera_id && h.camera && !(d.ui_actions || []).some((u) => u.type === "open_camera")) btns.push(`<button data-b="cam">📷 Camera</button>`);
   card.innerHTML = `<div class="a-text">${esc(e.answer)}</div>
     ${(d.choices || []).length ? `<div class="a-choices">${d.choices.map((c, i) => `<button class="choice" data-c="${i}">${esc(c.label)}</button>`).join("")}</div>` : ""}
+    ${d.confirm && (d.confirm.fields || []).length ? `<dl class="a-preview small">${d.confirm.fields.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>` : ""}
     ${d.confirm && d.confirm.tool ? `<div class="a-confirm row"><button class="primary" data-b="confirm">Confirm</button><button data-b="cancel">Cancel</button><span class="muted small">Nothing is sent until you confirm.</span></div>` : ""}
     ${btns.length ? `<div class="a-btns row">${btns.join("")}</div>` : ""}
     <div class="a-chips row">${confChip(e.confidence, e.status)}
+      ${steps.length ? `<button class="chip src-chip" data-b="steps" aria-expanded="false">Steps</button>` : ""}
       ${nsrc ? `<button class="chip src-chip" data-b="src" aria-expanded="false">${nsrc} source${nsrc > 1 ? "s" : ""}</button>` : ""}
       <span class="chip ${offline ? "warn" : "provider"}" title="${esc(d.fallback_reason ? "fell back: " + d.fallback_reason : "")}">${esc(offline ? "AI offline · rules" : d.provider_label || d.provider || "")}</span>
       <span class="muted small">${Math.round(e.model_info?.latency_ms ?? 0)} ms${e.model_info?.cost_usd ? ` · $${e.model_info.cost_usd}` : ""}</span></div>
+    <div class="a-steps hidden">${steps.length ? stepsHtml(steps) : ""}</div>
     <div class="a-sources hidden">${sourcesHtml(e.sources)}</div>`;
-  card.querySelectorAll(".choice").forEach((b) => (b.onclick = () => { const c = d.choices[+b.dataset.c]; card.querySelectorAll(".choice").forEach((x) => (x.disabled = true)); b.classList.add("picked"); h.say && h.say(c.say, c.label); }));
+  card.querySelectorAll(".choice").forEach((b) => (b.onclick = () => { const c = d.choices[+b.dataset.c]; card.querySelectorAll(".choice").forEach((x) => (x.disabled = true)); b.classList.add("picked"); h.say && h.say(c.say, c.label, c); }));
   card.querySelectorAll("button[data-b]").forEach((b) => (b.onclick = async () => {
     const k = b.dataset.b;
+    if (k === "steps") { const s = card.querySelector(".a-steps"); s.classList.toggle("hidden"); b.setAttribute("aria-expanded", String(!s.classList.contains("hidden"))); }
     if (k === "src") { const s = card.querySelector(".a-sources"); s.classList.toggle("hidden"); b.setAttribute("aria-expanded", String(!s.classList.contains("hidden"))); }
     if (k === "clip") h.clip(d.clip, d.clip.text || e.answer);
     if (k === "map") h.map(d.map);
@@ -183,4 +203,47 @@ function miniClip(box, clip) {
   };
   box.querySelector(".mc-toggle").onclick = (ev) => { if (playing) { playing = false; ev.target.textContent = "▶"; } else { if (t > end) t = Math.max(0, clip.offset_s - 4); playing = true; ev.target.textContent = "❚❚"; step(); } };
   step();
+}
+
+// ---- Hold-to-talk recorder: speak an instruction for a supervisor (/v, and in Amber chat on /m and /s) ----
+// Speech-to-text runs in the browser; only the words go to the server. The preview shows what was heard and who
+// gets it; nothing is sent until Confirm (POST /api/amber/confirm). opts = {role: () => roleId, to: roleId|null}
+function voiceRecorder(el, opts = {}) {
+  const role = opts.role || (() => null);
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  el.innerHTML = `<div class="recorder stack">
+    ${opts.title ? `<h3>${esc(opts.title)}</h3>` : ""}
+    <button class="primary talk" data-r="talk">🎙 Hold to talk</button>
+    <div class="muted small" data-r="live">${opts.to ? `For: ${esc(opts.to)}. ` : ""}Hold the button, speak, then let go.</div>
+    <div class="row"><input data-r="text" placeholder="or type the instruction"><button data-r="go">Preview</button></div>
+    <div class="chat" data-r="out"></div></div>`;
+  const talk = $('[data-r="talk"]', el), live = $('[data-r="live"]', el), out = $('[data-r="out"]', el), input = $('[data-r="text"]', el);
+  async function preview(text, to) {
+    text = String(text || "").trim();
+    if (!text) return;
+    out.insertAdjacentHTML("beforeend", `<div class="bubble me">${esc(text)}</div>`);
+    try {
+      const e = await api("/api/instructions/preview", { json: { text, role: role(), to: to || opts.to || null } });
+      out.appendChild(amberCard(e, { role, history_id: null, say: (s, l, c) => (c && c.role_id ? preview(text, c.role_id) : preview(s)) }));
+    } catch (err) { out.insertAdjacentHTML("beforeend", `<div class="bubble amber">${esc(err.message)}</div>`); }
+    out.lastElementChild.scrollIntoView({ block: "nearest" });
+  }
+  $('[data-r="go"]', el).onclick = () => { preview(input.value); input.value = ""; };
+  input.onkeydown = (ev) => { if (ev.key === "Enter") $('[data-r="go"]', el).click(); };
+  if (!SR) { talk.disabled = true; talk.textContent = "Voice not supported in this browser: type below"; return; }
+  if (!window.isSecureContext) { talk.disabled = true; talk.textContent = "Microphone needs HTTPS (or localhost): type below"; return; }
+  let rec = null, heard = "", failed = false;
+  const start = (ev) => {
+    ev.preventDefault();
+    if (rec) return;
+    heard = ""; failed = false;
+    rec = new SR(); rec.lang = opts.lang || "en-IN"; rec.continuous = true; rec.interimResults = true;
+    rec.onresult = (e) => { heard = [...e.results].map((r) => r[0].transcript).join(" "); live.textContent = heard || "Listening…"; };
+    rec.onerror = (e) => { failed = true; live.textContent = e.error === "not-allowed" ? "Microphone blocked: allow it for this site, or type below." : e.error === "no-speech" ? "Didn't hear anything. Try again." : `Mic error: ${e.error}`; };
+    rec.onend = () => { rec = null; talk.classList.remove("on"); talk.textContent = "🎙 Hold to talk"; if (heard.trim()) preview(heard); else if (!failed) live.textContent = "Didn't catch anything. Try again."; };
+    try { rec.start(); talk.classList.add("on"); talk.textContent = "Listening… let go to finish"; live.textContent = "Listening…"; } catch (e) { rec = null; live.textContent = `Mic error: ${e.message}`; }
+  };
+  const stop = () => { if (rec) rec.stop(); };
+  talk.onpointerdown = start; talk.onpointerup = stop; talk.onpointerleave = stop; talk.onpointercancel = stop;
+  talk.oncontextmenu = (e) => e.preventDefault();
 }

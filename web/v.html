@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Amber · Speak an instruction</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=Plus+Jakarta+Sans:wght@600;700&family=Red+Hat+Mono:wght@500;600&display=swap">
+<link rel="stylesheet" href="/web/styles.css">
+</head>
+<body class="mobile">
+<header class="mtop">
+  <span class="brand" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.5 21 7.2v3.1l-9-4.7-9 4.7V7.2z"/><path d="m12 9.4 9 4.7v3.1l-9 4.7-9-4.7v-3.1l9 4.7 6-3.1-6-3.2z" opacity=".85"/></svg></span>
+  <h1>Amber</h1>
+  <span style="flex:1"></span>
+  <label class="muted small" for="who">I am</label>
+  <select id="who" style="width:auto"><option>RCV-01</option><option>SUP-GATE</option><option>SUP-L2</option><option>SUP-L3</option><option>SUP-L4</option></select>
+</header>
+<div id="toasts"></div>
+<main class="stack">
+  <p class="muted">Hold the button and say what the supervisor should do, e.g. “Move box BV2401 to shelf L2-B3” or
+    “Level 3 hoist is blocked, clear it before 4”. You'll see the words and who gets them before anything is sent.</p>
+  <div id="rec"></div>
+</main>
+<script src="/web/common.js"></script>
+<script>
+  // Speak-an-instruction page. Opened from Amber (record_instruction) or directly: /v?to=SUP-L2
+  const q = new URLSearchParams(location.search);
+  const saved = store("amber.vrole");
+  if (saved) $("#who").value = saved;
+  $("#who").onchange = () => store("amber.vrole", $("#who").value);
+  voiceRecorder($("#rec"), { role: () => $("#who").value, to: (q.get("to") || "").toUpperCase() || null });
+</script>
+</body>
+</html>
