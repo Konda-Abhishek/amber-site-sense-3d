@@ -59,11 +59,12 @@ def status(delivery_id: str) -> Envelope:
     expected = [c.label_code for c in cs]
     seen = [c for c in expected if c in pod]
     missing = [c for c in expected if c not in pod] if clips else []
-    srcs = [{"type": "booking", "id": d.id, "ref": f"Last Mile calendar (mock) {b.id if b else ''}"}] + _po_sources(d)
+    srcs = [{"type": "booking", "id": d.id, "ref": f"Last Mile calendar (mock) {b.id}"} if b else
+            {"type": "delivery", "id": d.id, "ref": "delivery record (mock Kaya)"}] + _po_sources(d)
     for code in seen:
         srcs.append({"type": "video", "id": pod[code]["clip"] or f"clip-{pod[code]['clip_id']}",
                      "offset_s": pod[code]["offset_s"], "ref": f"{_short(code)} seen"})
-    bst = b.status if b else "unknown"
+    bst = b.status if b else d.status if d.status == "in_stock" else "unknown"
     data = {"delivery_id": d.id, "event": d.event_name, "booking_status": bst,
             "slot": f"{clock.hhmm(b.slot_start)}-{clock.hhmm(b.slot_end)}" if b else None,
             "expected_gate": b.expected_gate_id if b else None, "arrived_at": clock.iso(b.arrived_at) if b else None,
@@ -76,6 +77,9 @@ def status(delivery_id: str) -> Envelope:
             "issues": [i.model_dump(mode="json") for i in issues]}
     if bst in ("scheduled", "pending_confirm"):
         ans = f"{d.id} has not arrived yet; slot {data['slot']} at {b.expected_gate_id}."
+    elif bst == "in_stock":
+        stored = sum(c.status == "stored" for c in cs)
+        ans = f"{d.id} was received before today; {stored} of {len(cs)} cartons are stored on their shelf."
     elif bst == "not_arrived":
         ans = f"{d.id} has not arrived. Its slot {data['slot']} at {b.expected_gate_id} has passed."
     elif bst == "cannot_determine":

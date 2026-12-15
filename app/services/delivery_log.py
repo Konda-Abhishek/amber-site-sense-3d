@@ -308,8 +308,9 @@ def _place(x: _Ctx, word: str, items: list[Any], b: DeliveryBooking | None) -> s
     return ""
 
 
-def _sources(d: Delivery, po: PurchaseOrder | None, line: int, codes: list[str], alerts: list[Alert]) -> list[dict]:
-    src = [{"type": "booking", "id": d.id, "ref": "Last Mile calendar (mock)"}]
+def _sources(d: Delivery, b: DeliveryBooking | None, po: PurchaseOrder | None, line: int, codes: list[str], alerts: list[Alert]) -> list[dict]:
+    src = [{"type": "booking", "id": d.id, "ref": "Last Mile calendar (mock)"} if b else
+           {"type": "delivery", "id": d.id, "ref": "delivery record (mock Kaya)"}]
     if po:
         ln = next((l for l in po.lines if l["line"] == line), {})
         src.append({"type": "po_line", "id": f"{po.po_number}#{line}",
@@ -389,7 +390,7 @@ def build(date: str = "today", status: str = "", q: str = "") -> dict[str, Any]:
                         "booking_status": b.status if b else None,
                         "confidence": round(min(conf), 3) if conf else None,
                         "alerts": [{"id": a.id, "type": a.type, "status": a.status, "message": a.message} for a in rel_alerts],
-                        "sources": _sources(d, po, line, codes, rel_alerts),
+                        "sources": _sources(d, b, po, line, codes, rel_alerts),
                     },
                 }
                 row["report"] = _report(row, cartons, x.n.cam_cfg)

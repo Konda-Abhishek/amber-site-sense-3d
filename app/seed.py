@@ -16,7 +16,7 @@ from app import clock
 from app.db import drop_all, init_db, session
 from app.models import (
     Camera, CameraUptime, Carton, Delivery, DeliveryBooking, Equipment, Gate, LiftBooking, Project, PurchaseOrder,
-    Room, Shelf, ShelfLight, StorageFacility, Supervisor, Zone,
+    Room, Shelf, ShelfLight, Sighting, StorageFacility, Supervisor, Zone,
 )
 from app.plates import plate_hash
 from app.settings import DATA, cameras_cfg, zones_cfg
@@ -34,6 +34,29 @@ def _ofci_template() -> dict:
 
 def key_hash(key: str) -> str:
     return hashlib.sha256(key.encode()).hexdigest()
+
+
+def _add_stock(s, stock: dict, now) -> None:
+    """Boxes that were on the shelves before today: records plus one phone scan each, and no truck booking."""
+    pos = {p["id"]: p for p in stock["purchase_orders"]}
+    for p in stock["purchase_orders"]:
+        s.add(PurchaseOrder(**p))
+    for d in stock["deliveries"]:
+        s.add(Delivery(**d, date=now - timedelta(days=1), status="in_stock"))
+    for c in stock["cartons"]:
+        line = next(ln for ln in pos[c["po"]]["lines"] if ln["line"] == c["line"])
+        seen = now + timedelta(minutes=c["seen_min"])
+        who = f"PHONE:SUP-L{c['dest_level']}"
+        row = Carton(label_code=f"KYC1:{c['label']}", delivery_id=c["delivery_id"], po_number=c["po"],
+                     po_line=c["line"], part_number=line["part_number"], item_name=line["description"],
+                     qty_in_carton=c["qty"], dest_facility_id=c["dest_facility"], dest_level=c["dest_level"],
+                     dest_shelf_id=c["dest_shelf"], status="stored", last_seen_at=seen,
+                     last_seen_level=c["dest_level"], last_seen_shelf_id=c["dest_shelf"], last_seen_camera_id=who,
+                     last_read_quality=1.0, location_confidence=1.0)
+        s.add(row)
+        s.flush()  # the sighting needs the carton's id
+        s.add(Sighting(carton_id=row.id, camera_id=who, source="phone", level=c["dest_level"],
+                       shelf_id=c["dest_shelf"], seen_at=seen, read_count=2, resting=True))
 
 
 def seed(reset: bool = True) -> dict:
@@ -89,6 +112,8 @@ def seed(reset: bool = True) -> dict:
                          po_line=c["line"], part_number=line["part_number"], item_name=line["description"],
                          qty_in_carton=c["qty"], dest_facility_id=c["dest_facility"], dest_level=c["dest_level"],
                          dest_shelf_id=c["dest_shelf"]))
+        if data.get("stock"):
+            _add_stock(s, data["stock"], now)
         for it in ofci["items"]:
             s.add(Equipment(id=it["id"], tag=it["tag"], label_code=it["label_code"], ofci=True,
                             po_number=it["po_number"], po_line=it["po_line"], delivery_id=it["delivery_id"],

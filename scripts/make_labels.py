@@ -58,10 +58,11 @@ def build(out_dir: Path | str | None = None) -> dict[str, str]:
     out.mkdir(parents=True, exist_ok=True)
     tmp = Path(tempfile.mkdtemp(prefix="labels_"))
     seed = json.loads((ROOT / "data" / "seed.json").read_text(encoding="utf-8"))
-    po_lines = {(po["po_number"], ln["line"]): ln for po in seed["purchase_orders"] for ln in po["lines"]}
+    stock = seed.get("stock") or {"purchase_orders": [], "cartons": []}
+    po_lines = {(po["po_number"], ln["line"]): ln for po in seed["purchase_orders"] + stock["purchase_orders"] for ln in po["lines"]}
 
     cartons = []
-    for ct in seed["cartons"]:
+    for ct in seed["cartons"] + stock["cartons"]:
         ln = po_lines.get((ct["po"], ct["line"]), {})
         item = ln.get("description", ct["label"]).replace(" (sample)", "")
         cartons.append(_png(labels.carton_label(f"KYC1:{ct['label']}", item, ct.get("dest_shelf") or f"L{ct['dest_level']}"),

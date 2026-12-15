@@ -4,7 +4,9 @@
   "facilities": [
     {"id": "FAC-L0", "name": "Gate / Laydown", "level": 0},
     {"id": "FAC-L2", "name": "Floor 2 Store", "level": 2},
-    {"id": "FAC-L3", "name": "Floor 3 Store", "level": 3}
+    {"id": "FAC-L3", "name": "Floor 3 Store", "level": 3},
+    {"id": "FAC-L1", "name": "Floor 1 Store", "level": 1},
+    {"id": "FAC-L4", "name": "Floor 4 Store", "level": 4}
   ],
   "gates": [
     {"id": "GATE-1", "name": "Gate 1 North", "camera_id": "CAM-GATE-1", "zone_id": "Z-GATE", "allowed_vehicle_classes": ["small_truck", "van"], "display_name": "Gate 1 (North)"},
@@ -15,7 +17,31 @@
     {"id": "L2-B2", "facility_id": "FAC-L2", "level": 2, "code": "L2-B2", "marker_id": 2, "light_device_id": "shelf-light-01", "display_name": "Level 2, Shelf B2"},
     {"id": "L2-B3", "facility_id": "FAC-L2", "level": 2, "code": "L2-B3", "marker_id": 3, "light_device_id": "shelf-light-02", "display_name": "Level 2, Shelf B3"},
     {"id": "L3-A1", "facility_id": "FAC-L3", "level": 3, "code": "L3-A1", "marker_id": 11, "light_device_id": null, "display_name": "Level 3, Shelf A1"},
-    {"id": "L3-A2", "facility_id": "FAC-L3", "level": 3, "code": "L3-A2", "marker_id": 12, "light_device_id": null, "display_name": "Level 3, Shelf A2"}
+    {"id": "L3-A2", "facility_id": "FAC-L3", "level": 3, "code": "L3-A2", "marker_id": 12, "light_device_id": null, "display_name": "Level 3, Shelf A2"},
+    {"id": "L2-B4", "facility_id": "FAC-L2", "level": 2, "code": "L2-B4", "marker_id": 4, "light_device_id": null, "display_name": "Level 2, Shelf B4"},
+    {"id": "L2-B5", "facility_id": "FAC-L2", "level": 2, "code": "L2-B5", "marker_id": 5, "light_device_id": null, "display_name": "Level 2, Shelf B5"},
+    {"id": "L2-B6", "facility_id": "FAC-L2", "level": 2, "code": "L2-B6", "marker_id": 6, "light_device_id": null, "display_name": "Level 2, Shelf B6"},
+    {"id": "L2-B7", "facility_id": "FAC-L2", "level": 2, "code": "L2-B7", "marker_id": 7, "light_device_id": null, "display_name": "Level 2, Shelf B7"},
+    {"id": "L2-B8", "facility_id": "FAC-L2", "level": 2, "code": "L2-B8", "marker_id": 8, "light_device_id": null, "display_name": "Level 2, Shelf B8"},
+    {"id": "L2-B9", "facility_id": "FAC-L2", "level": 2, "code": "L2-B9", "marker_id": 9, "light_device_id": null, "display_name": "Level 2, Shelf B9"},
+    {"id": "L3-A3", "facility_id": "FAC-L3", "level": 3, "code": "L3-A3", "marker_id": 13, "light_device_id": null, "display_name": "Level 3, Shelf A3"},
+    {"id": "L3-A4", "facility_id": "FAC-L3", "level": 3, "code": "L3-A4", "marker_id": 14, "light_device_id": null, "display_name": "Level 3, Shelf A4"},
+    {"id": "L3-A5", "facility_id": "FAC-L3", "level": 3, "code": "L3-A5", "marker_id": 15, "light_device_id": null, "display_name": "Level 3, Shelf A5"},
+    {"id": "L3-A6", "facility_id": "FAC-L3", "level": 3, "code": "L3-A6", "marker_id": 16, "light_device_id": null, "display_name": "Level 3, Shelf A6"},
+    {"id": "L0-G1", "facility_id": "FAC-L0", "level": 0, "code": "L0-G1", "marker_id": 26, "light_device_id": null, "display_name": "Ground floor, Shelf G1"},
+    {"id": "L0-G2", "facility_id": "FAC-L0", "level": 0, "code": "L0-G2", "marker_id": 27, "light_device_id": null, "display_name": "Ground floor, Shelf G2"},
+    {"id": "L0-G3", "facility_id": "FAC-L0", "level": 0, "code": "L0-G3", "marker_id": 28, "light_device_id": null, "display_name": "Ground floor, Shelf G3"},
+    {"id": "L0-G4", "facility_id": "FAC-L0", "level": 0, "code": "L0-G4", "marker_id": 29, "light_device_id": null, "display_name": "Ground floor, Shelf G4"},
+    {"id": "L1-C1", "facility_id": "FAC-L1", "level": 1, "code": "L1-C1", "marker_id": 10, "light_device_id": null, "display_name": "Level 1, Shelf C1"},
+    {"id": "L1-C2", "facility_id": "FAC-L1", "level": 1, "code": "L1-C2", "marker_id": 17, "light_device_id": null, "display_name": "Level 1, Shelf C2"},
+    {"id": "L1-C3", "facility_id": "FAC-L1", "level": 1, "code": "L1-C3", "marker_id": 18, "light_device_id": null, "display_name": "Level 1, Shelf C3"},
+    {"id": "L1-C4", "facility_id": "FAC-L1", "level": 1, "code": "L1-C4", "marker_id": 19, "light_device_id": null, "display_name": "Level 1, Shelf C4"},
+    {"id": "L1-C5", "facility_id": "FAC-L1", "level": 1, "code": "L1-C5", "marker_id": 20, "light_device_id": null, "display_name": "Level 1, Shelf C5"},
+    {"id": "L4-D1", "facility_id": "FAC-L4", "level": 4, "code": "L4-D1", "marker_id": 21, "light_device_id": null, "display_name": "Level 4, Shelf D1"},
+    {"id": "L4-D2", "facility_id": "FAC-L4", "level": 4, "code": "L4-D2", "marker_id": 22, "light_device_id": null, "display_name": "Level 4, Shelf D2"},
+    {"id": "L4-D3", "facility_id": "FAC-L4", "level": 4, "code": "L4-D3", "marker_id": 23, "light_device_id": null, "display_name": "Level 4, Shelf D3"},
+    {"id": "L4-D4", "facility_id": "FAC-L4", "level": 4, "code": "L4-D4", "marker_id": 24, "light_device_id": null, "display_name": "Level 4, Shelf D4"},
+    {"id": "L4-D5", "facility_id": "FAC-L4", "level": 4, "code": "L4-D5", "marker_id": 25, "light_device_id": null, "display_name": "Level 4, Shelf D5"}
   ],
   "rooms": [
     {"id": "L1-ELEC-01", "level": 1, "code": "L1-ELEC-01", "marker_id": 30, "name": "Level 1 electrical room", "display_name": "Level 1 electrical room"},
@@ -70,5 +96,302 @@
   ],
   "lift_bookings": [
     {"id": "CRN-01", "resource": "crane", "purpose": "steel lift (sample)", "slot_start_min": 10, "slot_end_min": 25}
-  ]
+  ],
+  "stock": {
+    "_note": "Boxes already put away before today: no truck booking, last scanned on their shelf seen_min minutes from seed time. seed.py adds them to the records above.",
+    "purchase_orders": [
+      {"id": "PO-3501", "po_number": "PO-3501", "supplier": "Bluefin Pipe Supply (sample)", "lines": [
+        {"line": 1, "part_number": "CU-ELB-100", "description": "1in copper elbow", "qty": 80},
+        {"line": 2, "part_number": "CU-TEE-100", "description": "1in copper tee", "qty": 60},
+        {"line": 3, "part_number": "PRS-CPL-150", "description": "Press coupling", "qty": 48}
+      ]},
+      {"id": "PO-3502", "po_number": "PO-3502", "supplier": "Ironbridge Fasteners (sample)", "lines": [
+        {"line": 1, "part_number": "HNG-CLV-200", "description": "Pipe hanger", "qty": 100},
+        {"line": 2, "part_number": "ROD-M10-2M", "description": "Threaded rod", "qty": 50},
+        {"line": 3, "part_number": "CLP-BM-38", "description": "Beam clamp", "qty": 120}
+      ]},
+      {"id": "PO-3503", "po_number": "PO-3503", "supplier": "Brightline Lighting (sample)", "lines": [
+        {"line": 1, "part_number": "LED-TRF-24", "description": "LED troffer light", "qty": 8},
+        {"line": 2, "part_number": "EXS-LED-G", "description": "Emergency exit sign", "qty": 16},
+        {"line": 3, "part_number": "OCC-PIR-360", "description": "Occupancy sensor", "qty": 24}
+      ]},
+      {"id": "PO-3504", "po_number": "PO-3504", "supplier": "Summit Cable (sample)", "lines": [
+        {"line": 1, "part_number": "TRY-BRK-300", "description": "Cable tray bracket", "qty": 40},
+        {"line": 2, "part_number": "CND-EMT-075", "description": "Conduit connector", "qty": 200},
+        {"line": 3, "part_number": "THHN-12-BLK", "description": "Wire spool", "qty": 8}
+      ]},
+      {"id": "PO-3505", "po_number": "PO-3505", "supplier": "Guardian Fire Systems (sample)", "lines": [
+        {"line": 1, "part_number": "SPK-K56-PEN", "description": "Sprinkler head", "qty": 50},
+        {"line": 2, "part_number": "SMK-ADR-02", "description": "Smoke detector", "qty": 20},
+        {"line": 3, "part_number": "FAP-MAN-01", "description": "Pull station", "qty": 12}
+      ]},
+      {"id": "PO-3506", "po_number": "PO-3506", "supplier": "Clearwater Plumbing (sample)", "lines": [
+        {"line": 1, "part_number": "FCT-CER-35", "description": "Faucet cartridge", "qty": 32},
+        {"line": 2, "part_number": "FLS-IR-100", "description": "Flush sensor", "qty": 12},
+        {"line": 3, "part_number": "DRN-SHW-110", "description": "Shower drain", "qty": 16}
+      ]},
+      {"id": "PO-3507", "po_number": "PO-3507", "supplier": "Polar Insulation (sample)", "lines": [
+        {"line": 1, "part_number": "INS-ELA-25", "description": "Insulation sleeve", "qty": 60},
+        {"line": 2, "part_number": "VPB-PE-200", "description": "Vapor barrier roll", "qty": 6},
+        {"line": 3, "part_number": "TAP-ALU-75", "description": "Foil tape", "qty": 72}
+      ]},
+      {"id": "PO-3508", "po_number": "PO-3508", "supplier": "Vertex Automation (sample)", "lines": [
+        {"line": 1, "part_number": "TST-BAC-01", "description": "Zone thermostat", "qty": 20},
+        {"line": 2, "part_number": "PRT-420-10", "description": "Pressure transmitter", "qty": 8},
+        {"line": 3, "part_number": "RLY-24V-2P", "description": "Control relay", "qty": 40}
+      ]},
+      {"id": "PO-3509", "po_number": "PO-3509", "supplier": "Keystone Rotating Parts (sample)", "lines": [
+        {"line": 1, "part_number": "SEA-MEC-45", "description": "Pump seal", "qty": 12},
+        {"line": 2, "part_number": "BLT-VBX-60", "description": "Drive belt", "qty": 24},
+        {"line": 3, "part_number": "ISO-SPR-50", "description": "Vibration isolator", "qty": 16}
+      ]},
+      {"id": "PO-3510", "po_number": "PO-3510", "supplier": "Airpath Filters (sample)", "lines": [
+        {"line": 1, "part_number": "FLT-M13-24", "description": "MERV13 filter", "qty": 12},
+        {"line": 2, "part_number": "DIF-SQ-600", "description": "Ceiling diffuser", "qty": 8},
+        {"line": 3, "part_number": "GRL-EGG-600", "description": "Return grille", "qty": 8}
+      ]},
+      {"id": "PO-3511", "po_number": "PO-3511", "supplier": "Redrock Site Supply (sample)", "lines": [
+        {"line": 1, "part_number": "SND-25KG", "description": "Sand sack", "qty": 40},
+        {"line": 2, "part_number": "GRT-NS-25", "description": "Grout sack", "qty": 40},
+        {"line": 3, "part_number": "SPC-PVC-40", "description": "Rebar spacer", "qty": 400}
+      ]},
+      {"id": "PO-3512", "po_number": "PO-3512", "supplier": "Safeway Workwear (sample)", "lines": [
+        {"line": 1, "part_number": "HLM-ABS-Y", "description": "Hard hat", "qty": 24},
+        {"line": 2, "part_number": "VST-HV-L", "description": "Safety vest", "qty": 48},
+        {"line": 3, "part_number": "GLV-CUT-5", "description": "Work glove", "qty": 120}
+      ]},
+      {"id": "PO-3513", "po_number": "PO-3513", "supplier": "Tradepoint Tools (sample)", "lines": [
+        {"line": 1, "part_number": "DRL-18V-B", "description": "Cordless drill", "qty": 8},
+        {"line": 2, "part_number": "GRN-125-9", "description": "Angle grinder", "qty": 8},
+        {"line": 3, "part_number": "LSR-X3-360", "description": "Laser level", "qty": 4}
+      ]},
+      {"id": "PO-3514", "po_number": "PO-3514", "supplier": "Cascade Temporary Power (sample)", "lines": [
+        {"line": 1, "part_number": "EXT-25M-16", "description": "Extension cord", "qty": 12},
+        {"line": 2, "part_number": "WRK-LED-50", "description": "Work light", "qty": 12},
+        {"line": 3, "part_number": "PDU-TMP-32", "description": "Power distribution unit", "qty": 4}
+      ]},
+      {"id": "PO-3515", "po_number": "PO-3515", "supplier": "Amperon Electric (sample)", "lines": [
+        {"line": 1, "part_number": "MCB-C20-1P", "description": "Circuit breaker", "qty": 96},
+        {"line": 2, "part_number": "RCD-63-30", "description": "Residual current device", "qty": 24},
+        {"line": 3, "part_number": "BSB-CU-250", "description": "Copper busbar", "qty": 16}
+      ]},
+      {"id": "PO-3516", "po_number": "PO-3516", "supplier": "Voltline Wiring (sample)", "lines": [
+        {"line": 1, "part_number": "SKT-DUP-20", "description": "Duplex socket", "qty": 80},
+        {"line": 2, "part_number": "SWT-1G-W", "description": "Wall switch", "qty": 80},
+        {"line": 3, "part_number": "JBX-100-IP", "description": "Junction enclosure", "qty": 40}
+      ]},
+      {"id": "PO-3517", "po_number": "PO-3517", "supplier": "Nettrack Data (sample)", "lines": [
+        {"line": 1, "part_number": "PPL-24-C6A", "description": "Patch panel", "qty": 8},
+        {"line": 2, "part_number": "CAB-C6A-305", "description": "Network cable reel", "qty": 4},
+        {"line": 3, "part_number": "KEY-C6A-W", "description": "Keystone jack", "qty": 192}
+      ]},
+      {"id": "PO-3518", "po_number": "PO-3518", "supplier": "Stonewall Interiors (sample)", "lines": [
+        {"line": 1, "part_number": "STD-92-30", "description": "Metal stud", "qty": 60},
+        {"line": 2, "part_number": "SCR-DW-35", "description": "Drywall screw pack", "qty": 48},
+        {"line": 3, "part_number": "CMP-JNT-20", "description": "Joint compound", "qty": 24}
+      ]},
+      {"id": "PO-3519", "po_number": "PO-3519", "supplier": "Meridian Doors (sample)", "lines": [
+        {"line": 1, "part_number": "HNG-SS-100", "description": "Door hinge", "qty": 72},
+        {"line": 2, "part_number": "LCK-MRT-60", "description": "Mortise lock", "qty": 24},
+        {"line": 3, "part_number": "CLS-ARM-3", "description": "Door closer", "qty": 16}
+      ]},
+      {"id": "PO-3520", "po_number": "PO-3520", "supplier": "Northpeak Roofing (sample)", "lines": [
+        {"line": 1, "part_number": "MEM-TPO-15", "description": "Roof membrane roll", "qty": 4},
+        {"line": 2, "part_number": "DRN-RF-110", "description": "Roof outlet", "qty": 12},
+        {"line": 3, "part_number": "FLS-ALU-150", "description": "Flashing strip", "qty": 40}
+      ]},
+      {"id": "PO-3521", "po_number": "PO-3521", "supplier": "Aeris Ventilation (sample)", "lines": [
+        {"line": 1, "part_number": "MTR-EC-250", "description": "Fan motor", "qty": 4},
+        {"line": 2, "part_number": "BRG-UCP-205", "description": "Pillow block bearing", "qty": 16},
+        {"line": 3, "part_number": "LVR-ALU-600", "description": "Louver panel", "qty": 8}
+      ]},
+      {"id": "PO-3522", "po_number": "PO-3522", "supplier": "Coldspring Refrigeration (sample)", "lines": [
+        {"line": 1, "part_number": "CYL-R32-10", "description": "Refrigerant cylinder", "qty": 8},
+        {"line": 2, "part_number": "SPF-28-FD", "description": "Suction filter", "qty": 12},
+        {"line": 3, "part_number": "EXV-18-R32", "description": "Expansion device", "qty": 8}
+      ]},
+      {"id": "PO-3523", "po_number": "PO-3523", "supplier": "Heliotrope Solar (sample)", "lines": [
+        {"line": 1, "part_number": "RAIL-ALU-33", "description": "Solar mounting rail", "qty": 20},
+        {"line": 2, "part_number": "MC4-PR-6", "description": "Solar connector", "qty": 100},
+        {"line": 3, "part_number": "INV-ISO-DC", "description": "Inverter isolator", "qty": 8}
+      ]},
+      {"id": "PO-3524", "po_number": "PO-3524", "supplier": "Stratus Access (sample)", "lines": [
+        {"line": 1, "part_number": "ANC-EYE-M16", "description": "Anchor eyebolt", "qty": 24},
+        {"line": 2, "part_number": "WLK-GRT-900", "description": "Walkway mat", "qty": 12},
+        {"line": 3, "part_number": "LDR-HND-1", "description": "Ladder handrail", "qty": 8}
+      ]}
+    ],
+    "deliveries": [
+      {"id": "DEL-3501", "event_name": "Bluefin copper fittings", "po_ids": ["PO-3501"], "storage_facility_id": "FAC-L2"},
+      {"id": "DEL-3502", "event_name": "Ironbridge hangers and clamps", "po_ids": ["PO-3502"], "storage_facility_id": "FAC-L2"},
+      {"id": "DEL-3503", "event_name": "Brightline lighting", "po_ids": ["PO-3503"], "storage_facility_id": "FAC-L2"},
+      {"id": "DEL-3504", "event_name": "Summit cable and conduit", "po_ids": ["PO-3504"], "storage_facility_id": "FAC-L2"},
+      {"id": "DEL-3505", "event_name": "Guardian fire protection", "po_ids": ["PO-3505"], "storage_facility_id": "FAC-L2"},
+      {"id": "DEL-3506", "event_name": "Clearwater washroom fittings", "po_ids": ["PO-3506"], "storage_facility_id": "FAC-L2"},
+      {"id": "DEL-3507", "event_name": "Polar insulation", "po_ids": ["PO-3507"], "storage_facility_id": "FAC-L3"},
+      {"id": "DEL-3508", "event_name": "Vertex controls", "po_ids": ["PO-3508"], "storage_facility_id": "FAC-L3"},
+      {"id": "DEL-3509", "event_name": "Keystone pump and fan spares", "po_ids": ["PO-3509"], "storage_facility_id": "FAC-L3"},
+      {"id": "DEL-3510", "event_name": "Airpath filters and grilles", "po_ids": ["PO-3510"], "storage_facility_id": "FAC-L3"},
+      {"id": "DEL-3511", "event_name": "Redrock site consumables", "po_ids": ["PO-3511"], "storage_facility_id": "FAC-L0"},
+      {"id": "DEL-3512", "event_name": "Safeway safety gear", "po_ids": ["PO-3512"], "storage_facility_id": "FAC-L0"},
+      {"id": "DEL-3513", "event_name": "Tradepoint tools", "po_ids": ["PO-3513"], "storage_facility_id": "FAC-L0"},
+      {"id": "DEL-3514", "event_name": "Cascade temporary power", "po_ids": ["PO-3514"], "storage_facility_id": "FAC-L0"},
+      {"id": "DEL-3515", "event_name": "Amperon breakers", "po_ids": ["PO-3515"], "storage_facility_id": "FAC-L1"},
+      {"id": "DEL-3516", "event_name": "Voltline wiring devices", "po_ids": ["PO-3516"], "storage_facility_id": "FAC-L1"},
+      {"id": "DEL-3517", "event_name": "Nettrack data cabling", "po_ids": ["PO-3517"], "storage_facility_id": "FAC-L1"},
+      {"id": "DEL-3518", "event_name": "Stonewall partition parts", "po_ids": ["PO-3518"], "storage_facility_id": "FAC-L1"},
+      {"id": "DEL-3519", "event_name": "Meridian door hardware", "po_ids": ["PO-3519"], "storage_facility_id": "FAC-L1"},
+      {"id": "DEL-3520", "event_name": "Northpeak roofing", "po_ids": ["PO-3520"], "storage_facility_id": "FAC-L4"},
+      {"id": "DEL-3521", "event_name": "Aeris fan parts", "po_ids": ["PO-3521"], "storage_facility_id": "FAC-L4"},
+      {"id": "DEL-3522", "event_name": "Coldspring refrigeration", "po_ids": ["PO-3522"], "storage_facility_id": "FAC-L4"},
+      {"id": "DEL-3523", "event_name": "Heliotrope solar", "po_ids": ["PO-3523"], "storage_facility_id": "FAC-L4"},
+      {"id": "DEL-3524", "event_name": "Stratus roof access", "po_ids": ["PO-3524"], "storage_facility_id": "FAC-L4"}
+    ],
+    "cartons": [
+      {"label": "CE5011", "delivery_id": "DEL-3501", "po": "PO-3501", "line": 1, "qty": 40, "dest_facility": "FAC-L2", "dest_level": 2, "dest_shelf": "L2-B4", "seen_min": -6},
+      {"label": "CE5012", "delivery_id": "DEL-3501", "po": "PO-3501", "line": 1, "qty": 40, "dest_facility": "FAC-L2", "dest_level": 2, "dest_shelf": "L2-B4", "seen_min": -13},
+      {"label": "CT5011", "delivery_id": "DEL-3501", "po": "PO-3501", "line": 2, "qty": 30, "dest_facility": "FAC-L2", "dest_level": 2, "dest_shelf": "L2-B4", "seen_min": -20},
+      {"label": "CT5012", "delivery_id": "DEL-3501", "po": "PO-3501", "line": 2, "qty": 30, "dest_facility": "FAC-L2", "dest_level": 2, "dest_shelf": "L2-B4", "seen_min": -27},
+      {"label": "PC5011", "delivery_id": "DEL-3501", "po": "PO-3501", "line": 3, "qty": 24, "dest_facility": "FAC-L2", "dest_level": 2, "dest_shelf": "L2-B4", "seen_min": -34},
+      {"label": "PC5012", "delivery_id": "DEL-3501", "po": "PO-3501", "line": 3, "qty": 24, "dest_facility": "FAC-L2", "dest_level": 2, "dest_shelf": "L2-B4", "seen_min": -41},
+      {"label": "PH5021", "delivery_id": "DEL-3502", "po": "PO-3502", "line": 1, "qty": 50, "dest_facility": "FAC-L2", "dest_level": 2, "dest_shelf": "L2-B5", "seen_min": -48},
+      {"label": "PH5022", "delivery_id": "DEL-3502", "po": "PO-3502", "line": 1, "qty": 50, "dest_facility": "FAC-L2", "dest_level": 2, "dest_shelf": "L2-B5", "seen_min": -10},
+      {"label": "TR5021", "delivery_id": "DEL-3502", "po": "PO-3502", "line": 2, "qty": 25, "dest_facility": "FAC-L2", "dest_level": 2, "dest_shelf": "L2-B5", "seen_min": -17},
+      {"label": "TR5022", "delivery_id": "DEL-3502", "po": "PO-3502", "line": 2, "qty": 25, "dest_facility": "FAC-L2", "dest_level": 2, "dest_shelf": "L2-B5", "seen_min": -24},
+      {"label": "BC5021", "delivery_id": "DEL-3502", "po": "PO-3502", "line": 3, "qty": 60, "dest_facility": "FAC-L2", "dest_level": 2, "dest_shelf": "L2-B5", "seen_min": -31},
+      {"label": "BC5022", "delivery_id": "DEL-3502", "po": "PO-3502", "line": 3, "qty": 60, "dest_facility": "FAC-L2", "dest_level": 2, "dest_shelf": "L2-B5", "seen_min": -38},
+      {"label": "LT5031", "delivery_id": "DEL-3503", "po": "PO-3503", "line": 1, "qty": 4, "dest_facility": "FAC-L2", "dest_level": 2, "dest_shelf": "L2-B6", "seen_min": -45},
+      {"label": "LT5032", "delivery_id": "DEL-3503", "po": "PO-3503", "line": 1, "qty": 4, "dest_facility": "FAC-L2", "dest_level": 2, "dest_shelf": "L2-B6", "seen_min": -7},
+      {"label": "EX5031", "delivery_id": "DEL-3503", "po": "PO-3503", "line": 2, "qty": 8, "dest_facility": "FAC-L2", "dest_level": 2, "dest_shelf": "L2-B6", "seen_min": -14},
+      {"label": "EX5032", "delivery_id": "DEL-3503", "po": "PO-3503", "line": 2, "qty": 8, "dest_facility": "FAC-L2", "dest_level": 2, "dest_shelf": "L2-B6", "seen_min": -21},
+      {"label": "OS5031", "delivery_id": "DEL-3503", "po": "PO-3503", "line": 3, "qty": 12, "dest_facility": "FAC-L2", "dest_level": 2, "dest_shelf": "L2-B6", "seen_min": -28},
+      {"label": "OS5032", "delivery_id": "DEL-3503", "po": "PO-3503", "line": 3, "qty": 12, "dest_facility": "FAC-L2", "dest_level": 2, "dest_shelf": "L2-B6", "seen_min": -35},
+      {"label": "TB5041", "delivery_id": "DEL-3504", "po": "PO-3504", "line": 1, "qty": 20, "dest_facility": "FAC-L2", "dest_level": 2, "dest_shelf": "L2-B7", "seen_min": -42},
+      {"label": "TB5042", "delivery_id": "DEL-3504", "po": "PO-3504", "line": 1, "qty": 20, "dest_facility": "FAC-L2", "dest_level": 2, "dest_shelf": "L2-B7", "seen_min": -49},
+      {"label": "CN5041", "delivery_id": "DEL-3504", "po": "PO-3504", "line": 2, "qty": 100, "dest_facility": "FAC-L2", "dest_level": 2, "dest_shelf": "L2-B7", "seen_min": -11},
+      {"label": "CN5042", "delivery_id": "DEL-3504", "po": "PO-3504", "line": 2, "qty": 100, "dest_facility": "FAC-L2", "dest_level": 2, "dest_shelf": "L2-B7", "seen_min": -18},
+      {"label": "WS5041", "delivery_id": "DEL-3504", "po": "PO-3504", "line": 3, "qty": 4, "dest_facility": "FAC-L2", "dest_level": 2, "dest_shelf": "L2-B7", "seen_min": -25},
+      {"label": "WS5042", "delivery_id": "DEL-3504", "po": "PO-3504", "line": 3, "qty": 4, "dest_facility": "FAC-L2", "dest_level": 2, "dest_shelf": "L2-B7", "seen_min": -32},
+      {"label": "SH5051", "delivery_id": "DEL-3505", "po": "PO-3505", "line": 1, "qty": 25, "dest_facility": "FAC-L2", "dest_level": 2, "dest_shelf": "L2-B8", "seen_min": -39},
+      {"label": "SH5052", "delivery_id": "DEL-3505", "po": "PO-3505", "line": 1, "qty": 25, "dest_facility": "FAC-L2", "dest_level": 2, "dest_shelf": "L2-B8", "seen_min": -46},
+      {"label": "SD5051", "delivery_id": "DEL-3505", "po": "PO-3505", "line": 2, "qty": 10, "dest_facility": "FAC-L2", "dest_level": 2, "dest_shelf": "L2-B8", "seen_min": -8},
+      {"label": "SD5052", "delivery_id": "DEL-3505", "po": "PO-3505", "line": 2, "qty": 10, "dest_facility": "FAC-L2", "dest_level": 2, "dest_shelf": "L2-B8", "seen_min": -15},
+      {"label": "PS5051", "delivery_id": "DEL-3505", "po": "PO-3505", "line": 3, "qty": 6, "dest_facility": "FAC-L2", "dest_level": 2, "dest_shelf": "L2-B8", "seen_min": -22},
+      {"label": "PS5052", "delivery_id": "DEL-3505", "po": "PO-3505", "line": 3, "qty": 6, "dest_facility": "FAC-L2", "dest_level": 2, "dest_shelf": "L2-B8", "seen_min": -29},
+      {"label": "FC5061", "delivery_id": "DEL-3506", "po": "PO-3506", "line": 1, "qty": 16, "dest_facility": "FAC-L2", "dest_level": 2, "dest_shelf": "L2-B9", "seen_min": -36},
+      {"label": "FC5062", "delivery_id": "DEL-3506", "po": "PO-3506", "line": 1, "qty": 16, "dest_facility": "FAC-L2", "dest_level": 2, "dest_shelf": "L2-B9", "seen_min": -43},
+      {"label": "FS5061", "delivery_id": "DEL-3506", "po": "PO-3506", "line": 2, "qty": 6, "dest_facility": "FAC-L2", "dest_level": 2, "dest_shelf": "L2-B9", "seen_min": -50},
+      {"label": "FS5062", "delivery_id": "DEL-3506", "po": "PO-3506", "line": 2, "qty": 6, "dest_facility": "FAC-L2", "dest_level": 2, "dest_shelf": "L2-B9", "seen_min": -12},
+      {"label": "SR5061", "delivery_id": "DEL-3506", "po": "PO-3506", "line": 3, "qty": 8, "dest_facility": "FAC-L2", "dest_level": 2, "dest_shelf": "L2-B9", "seen_min": -19},
+      {"label": "SR5062", "delivery_id": "DEL-3506", "po": "PO-3506", "line": 3, "qty": 8, "dest_facility": "FAC-L2", "dest_level": 2, "dest_shelf": "L2-B9", "seen_min": -26},
+      {"label": "PI5071", "delivery_id": "DEL-3507", "po": "PO-3507", "line": 1, "qty": 30, "dest_facility": "FAC-L3", "dest_level": 3, "dest_shelf": "L3-A3", "seen_min": -33},
+      {"label": "PI5072", "delivery_id": "DEL-3507", "po": "PO-3507", "line": 1, "qty": 30, "dest_facility": "FAC-L3", "dest_level": 3, "dest_shelf": "L3-A3", "seen_min": -40},
+      {"label": "VB5071", "delivery_id": "DEL-3507", "po": "PO-3507", "line": 2, "qty": 3, "dest_facility": "FAC-L3", "dest_level": 3, "dest_shelf": "L3-A3", "seen_min": -47},
+      {"label": "VB5072", "delivery_id": "DEL-3507", "po": "PO-3507", "line": 2, "qty": 3, "dest_facility": "FAC-L3", "dest_level": 3, "dest_shelf": "L3-A3", "seen_min": -9},
+      {"label": "FT5071", "delivery_id": "DEL-3507", "po": "PO-3507", "line": 3, "qty": 36, "dest_facility": "FAC-L3", "dest_level": 3, "dest_shelf": "L3-A3", "seen_min": -16},
+      {"label": "FT5072", "delivery_id": "DEL-3507", "po": "PO-3507", "line": 3, "qty": 36, "dest_facility": "FAC-L3", "dest_level": 3, "dest_shelf": "L3-A3", "seen_min": -23},
+      {"label": "ZT5081", "delivery_id": "DEL-3508", "po": "PO-3508", "line": 1, "qty": 10, "dest_facility": "FAC-L3", "dest_level": 3, "dest_shelf": "L3-A4", "seen_min": -30},
+      {"label": "ZT5082", "delivery_id": "DEL-3508", "po": "PO-3508", "line": 1, "qty": 10, "dest_facility": "FAC-L3", "dest_level": 3, "dest_shelf": "L3-A4", "seen_min": -37},
+      {"label": "PT5081", "delivery_id": "DEL-3508", "po": "PO-3508", "line": 2, "qty": 4, "dest_facility": "FAC-L3", "dest_level": 3, "dest_shelf": "L3-A4", "seen_min": -44},
+      {"label": "PT5082", "delivery_id": "DEL-3508", "po": "PO-3508", "line": 2, "qty": 4, "dest_facility": "FAC-L3", "dest_level": 3, "dest_shelf": "L3-A4", "seen_min": -6},
+      {"label": "CR5081", "delivery_id": "DEL-3508", "po": "PO-3508", "line": 3, "qty": 20, "dest_facility": "FAC-L3", "dest_level": 3, "dest_shelf": "L3-A4", "seen_min": -13},
+      {"label": "CR5082", "delivery_id": "DEL-3508", "po": "PO-3508", "line": 3, "qty": 20, "dest_facility": "FAC-L3", "dest_level": 3, "dest_shelf": "L3-A4", "seen_min": -20},
+      {"label": "SL5091", "delivery_id": "DEL-3509", "po": "PO-3509", "line": 1, "qty": 6, "dest_facility": "FAC-L3", "dest_level": 3, "dest_shelf": "L3-A5", "seen_min": -27},
+      {"label": "SL5092", "delivery_id": "DEL-3509", "po": "PO-3509", "line": 1, "qty": 6, "dest_facility": "FAC-L3", "dest_level": 3, "dest_shelf": "L3-A5", "seen_min": -34},
+      {"label": "DB5091", "delivery_id": "DEL-3509", "po": "PO-3509", "line": 2, "qty": 12, "dest_facility": "FAC-L3", "dest_level": 3, "dest_shelf": "L3-A5", "seen_min": -41},
+      {"label": "DB5092", "delivery_id": "DEL-3509", "po": "PO-3509", "line": 2, "qty": 12, "dest_facility": "FAC-L3", "dest_level": 3, "dest_shelf": "L3-A5", "seen_min": -48},
+      {"label": "VI5091", "delivery_id": "DEL-3509", "po": "PO-3509", "line": 3, "qty": 8, "dest_facility": "FAC-L3", "dest_level": 3, "dest_shelf": "L3-A5", "seen_min": -10},
+      {"label": "VI5092", "delivery_id": "DEL-3509", "po": "PO-3509", "line": 3, "qty": 8, "dest_facility": "FAC-L3", "dest_level": 3, "dest_shelf": "L3-A5", "seen_min": -17},
+      {"label": "MF5101", "delivery_id": "DEL-3510", "po": "PO-3510", "line": 1, "qty": 6, "dest_facility": "FAC-L3", "dest_level": 3, "dest_shelf": "L3-A6", "seen_min": -24},
+      {"label": "MF5102", "delivery_id": "DEL-3510", "po": "PO-3510", "line": 1, "qty": 6, "dest_facility": "FAC-L3", "dest_level": 3, "dest_shelf": "L3-A6", "seen_min": -31},
+      {"label": "CD5101", "delivery_id": "DEL-3510", "po": "PO-3510", "line": 2, "qty": 4, "dest_facility": "FAC-L3", "dest_level": 3, "dest_shelf": "L3-A6", "seen_min": -38},
+      {"label": "CD5102", "delivery_id": "DEL-3510", "po": "PO-3510", "line": 2, "qty": 4, "dest_facility": "FAC-L3", "dest_level": 3, "dest_shelf": "L3-A6", "seen_min": -45},
+      {"label": "RG5101", "delivery_id": "DEL-3510", "po": "PO-3510", "line": 3, "qty": 4, "dest_facility": "FAC-L3", "dest_level": 3, "dest_shelf": "L3-A6", "seen_min": -7},
+      {"label": "RG5102", "delivery_id": "DEL-3510", "po": "PO-3510", "line": 3, "qty": 4, "dest_facility": "FAC-L3", "dest_level": 3, "dest_shelf": "L3-A6", "seen_min": -14},
+      {"label": "SB5111", "delivery_id": "DEL-3511", "po": "PO-3511", "line": 1, "qty": 20, "dest_facility": "FAC-L0", "dest_level": 0, "dest_shelf": "L0-G1", "seen_min": -6},
+      {"label": "SB5112", "delivery_id": "DEL-3511", "po": "PO-3511", "line": 1, "qty": 20, "dest_facility": "FAC-L0", "dest_level": 0, "dest_shelf": "L0-G1", "seen_min": -13},
+      {"label": "GT5111", "delivery_id": "DEL-3511", "po": "PO-3511", "line": 2, "qty": 20, "dest_facility": "FAC-L0", "dest_level": 0, "dest_shelf": "L0-G1", "seen_min": -20},
+      {"label": "GT5112", "delivery_id": "DEL-3511", "po": "PO-3511", "line": 2, "qty": 20, "dest_facility": "FAC-L0", "dest_level": 0, "dest_shelf": "L0-G1", "seen_min": -27},
+      {"label": "SP5111", "delivery_id": "DEL-3511", "po": "PO-3511", "line": 3, "qty": 200, "dest_facility": "FAC-L0", "dest_level": 0, "dest_shelf": "L0-G1", "seen_min": -34},
+      {"label": "SP5112", "delivery_id": "DEL-3511", "po": "PO-3511", "line": 3, "qty": 200, "dest_facility": "FAC-L0", "dest_level": 0, "dest_shelf": "L0-G1", "seen_min": -41},
+      {"label": "HH5121", "delivery_id": "DEL-3512", "po": "PO-3512", "line": 1, "qty": 12, "dest_facility": "FAC-L0", "dest_level": 0, "dest_shelf": "L0-G2", "seen_min": -48},
+      {"label": "HH5122", "delivery_id": "DEL-3512", "po": "PO-3512", "line": 1, "qty": 12, "dest_facility": "FAC-L0", "dest_level": 0, "dest_shelf": "L0-G2", "seen_min": -10},
+      {"label": "HV5121", "delivery_id": "DEL-3512", "po": "PO-3512", "line": 2, "qty": 24, "dest_facility": "FAC-L0", "dest_level": 0, "dest_shelf": "L0-G2", "seen_min": -17},
+      {"label": "HV5122", "delivery_id": "DEL-3512", "po": "PO-3512", "line": 2, "qty": 24, "dest_facility": "FAC-L0", "dest_level": 0, "dest_shelf": "L0-G2", "seen_min": -24},
+      {"label": "GL5121", "delivery_id": "DEL-3512", "po": "PO-3512", "line": 3, "qty": 60, "dest_facility": "FAC-L0", "dest_level": 0, "dest_shelf": "L0-G2", "seen_min": -31},
+      {"label": "GL5122", "delivery_id": "DEL-3512", "po": "PO-3512", "line": 3, "qty": 60, "dest_facility": "FAC-L0", "dest_level": 0, "dest_shelf": "L0-G2", "seen_min": -38},
+      {"label": "DR5131", "delivery_id": "DEL-3513", "po": "PO-3513", "line": 1, "qty": 4, "dest_facility": "FAC-L0", "dest_level": 0, "dest_shelf": "L0-G3", "seen_min": -45},
+      {"label": "DR5132", "delivery_id": "DEL-3513", "po": "PO-3513", "line": 1, "qty": 4, "dest_facility": "FAC-L0", "dest_level": 0, "dest_shelf": "L0-G3", "seen_min": -7},
+      {"label": "GR5131", "delivery_id": "DEL-3513", "po": "PO-3513", "line": 2, "qty": 4, "dest_facility": "FAC-L0", "dest_level": 0, "dest_shelf": "L0-G3", "seen_min": -14},
+      {"label": "GR5132", "delivery_id": "DEL-3513", "po": "PO-3513", "line": 2, "qty": 4, "dest_facility": "FAC-L0", "dest_level": 0, "dest_shelf": "L0-G3", "seen_min": -21},
+      {"label": "LS5131", "delivery_id": "DEL-3513", "po": "PO-3513", "line": 3, "qty": 2, "dest_facility": "FAC-L0", "dest_level": 0, "dest_shelf": "L0-G3", "seen_min": -28},
+      {"label": "LS5132", "delivery_id": "DEL-3513", "po": "PO-3513", "line": 3, "qty": 2, "dest_facility": "FAC-L0", "dest_level": 0, "dest_shelf": "L0-G3", "seen_min": -35},
+      {"label": "EC5141", "delivery_id": "DEL-3514", "po": "PO-3514", "line": 1, "qty": 6, "dest_facility": "FAC-L0", "dest_level": 0, "dest_shelf": "L0-G4", "seen_min": -42},
+      {"label": "EC5142", "delivery_id": "DEL-3514", "po": "PO-3514", "line": 1, "qty": 6, "dest_facility": "FAC-L0", "dest_level": 0, "dest_shelf": "L0-G4", "seen_min": -49},
+      {"label": "WL5141", "delivery_id": "DEL-3514", "po": "PO-3514", "line": 2, "qty": 6, "dest_facility": "FAC-L0", "dest_level": 0, "dest_shelf": "L0-G4", "seen_min": -11},
+      {"label": "WL5142", "delivery_id": "DEL-3514", "po": "PO-3514", "line": 2, "qty": 6, "dest_facility": "FAC-L0", "dest_level": 0, "dest_shelf": "L0-G4", "seen_min": -18},
+      {"label": "PD5141", "delivery_id": "DEL-3514", "po": "PO-3514", "line": 3, "qty": 2, "dest_facility": "FAC-L0", "dest_level": 0, "dest_shelf": "L0-G4", "seen_min": -25},
+      {"label": "PD5142", "delivery_id": "DEL-3514", "po": "PO-3514", "line": 3, "qty": 2, "dest_facility": "FAC-L0", "dest_level": 0, "dest_shelf": "L0-G4", "seen_min": -32},
+      {"label": "CB5151", "delivery_id": "DEL-3515", "po": "PO-3515", "line": 1, "qty": 48, "dest_facility": "FAC-L1", "dest_level": 1, "dest_shelf": "L1-C1", "seen_min": -39},
+      {"label": "CB5152", "delivery_id": "DEL-3515", "po": "PO-3515", "line": 1, "qty": 48, "dest_facility": "FAC-L1", "dest_level": 1, "dest_shelf": "L1-C1", "seen_min": -46},
+      {"label": "RC5151", "delivery_id": "DEL-3515", "po": "PO-3515", "line": 2, "qty": 12, "dest_facility": "FAC-L1", "dest_level": 1, "dest_shelf": "L1-C1", "seen_min": -8},
+      {"label": "RC5152", "delivery_id": "DEL-3515", "po": "PO-3515", "line": 2, "qty": 12, "dest_facility": "FAC-L1", "dest_level": 1, "dest_shelf": "L1-C1", "seen_min": -15},
+      {"label": "BB5151", "delivery_id": "DEL-3515", "po": "PO-3515", "line": 3, "qty": 8, "dest_facility": "FAC-L1", "dest_level": 1, "dest_shelf": "L1-C1", "seen_min": -22},
+      {"label": "BB5152", "delivery_id": "DEL-3515", "po": "PO-3515", "line": 3, "qty": 8, "dest_facility": "FAC-L1", "dest_level": 1, "dest_shelf": "L1-C1", "seen_min": -29},
+      {"label": "SO5161", "delivery_id": "DEL-3516", "po": "PO-3516", "line": 1, "qty": 40, "dest_facility": "FAC-L1", "dest_level": 1, "dest_shelf": "L1-C2", "seen_min": -36},
+      {"label": "SO5162", "delivery_id": "DEL-3516", "po": "PO-3516", "line": 1, "qty": 40, "dest_facility": "FAC-L1", "dest_level": 1, "dest_shelf": "L1-C2", "seen_min": -43},
+      {"label": "SW5161", "delivery_id": "DEL-3516", "po": "PO-3516", "line": 2, "qty": 40, "dest_facility": "FAC-L1", "dest_level": 1, "dest_shelf": "L1-C2", "seen_min": -50},
+      {"label": "SW5162", "delivery_id": "DEL-3516", "po": "PO-3516", "line": 2, "qty": 40, "dest_facility": "FAC-L1", "dest_level": 1, "dest_shelf": "L1-C2", "seen_min": -12},
+      {"label": "JB5161", "delivery_id": "DEL-3516", "po": "PO-3516", "line": 3, "qty": 20, "dest_facility": "FAC-L1", "dest_level": 1, "dest_shelf": "L1-C2", "seen_min": -19},
+      {"label": "JB5162", "delivery_id": "DEL-3516", "po": "PO-3516", "line": 3, "qty": 20, "dest_facility": "FAC-L1", "dest_level": 1, "dest_shelf": "L1-C2", "seen_min": -26},
+      {"label": "PP5171", "delivery_id": "DEL-3517", "po": "PO-3517", "line": 1, "qty": 4, "dest_facility": "FAC-L1", "dest_level": 1, "dest_shelf": "L1-C3", "seen_min": -33},
+      {"label": "PP5172", "delivery_id": "DEL-3517", "po": "PO-3517", "line": 1, "qty": 4, "dest_facility": "FAC-L1", "dest_level": 1, "dest_shelf": "L1-C3", "seen_min": -40},
+      {"label": "CC5171", "delivery_id": "DEL-3517", "po": "PO-3517", "line": 2, "qty": 2, "dest_facility": "FAC-L1", "dest_level": 1, "dest_shelf": "L1-C3", "seen_min": -47},
+      {"label": "CC5172", "delivery_id": "DEL-3517", "po": "PO-3517", "line": 2, "qty": 2, "dest_facility": "FAC-L1", "dest_level": 1, "dest_shelf": "L1-C3", "seen_min": -9},
+      {"label": "KJ5171", "delivery_id": "DEL-3517", "po": "PO-3517", "line": 3, "qty": 96, "dest_facility": "FAC-L1", "dest_level": 1, "dest_shelf": "L1-C3", "seen_min": -16},
+      {"label": "KJ5172", "delivery_id": "DEL-3517", "po": "PO-3517", "line": 3, "qty": 96, "dest_facility": "FAC-L1", "dest_level": 1, "dest_shelf": "L1-C3", "seen_min": -23},
+      {"label": "SG5181", "delivery_id": "DEL-3518", "po": "PO-3518", "line": 1, "qty": 30, "dest_facility": "FAC-L1", "dest_level": 1, "dest_shelf": "L1-C4", "seen_min": -30},
+      {"label": "SG5182", "delivery_id": "DEL-3518", "po": "PO-3518", "line": 1, "qty": 30, "dest_facility": "FAC-L1", "dest_level": 1, "dest_shelf": "L1-C4", "seen_min": -37},
+      {"label": "DS5181", "delivery_id": "DEL-3518", "po": "PO-3518", "line": 2, "qty": 24, "dest_facility": "FAC-L1", "dest_level": 1, "dest_shelf": "L1-C4", "seen_min": -44},
+      {"label": "DS5182", "delivery_id": "DEL-3518", "po": "PO-3518", "line": 2, "qty": 24, "dest_facility": "FAC-L1", "dest_level": 1, "dest_shelf": "L1-C4", "seen_min": -6},
+      {"label": "JC5181", "delivery_id": "DEL-3518", "po": "PO-3518", "line": 3, "qty": 12, "dest_facility": "FAC-L1", "dest_level": 1, "dest_shelf": "L1-C4", "seen_min": -13},
+      {"label": "JC5182", "delivery_id": "DEL-3518", "po": "PO-3518", "line": 3, "qty": 12, "dest_facility": "FAC-L1", "dest_level": 1, "dest_shelf": "L1-C4", "seen_min": -20},
+      {"label": "HN5191", "delivery_id": "DEL-3519", "po": "PO-3519", "line": 1, "qty": 36, "dest_facility": "FAC-L1", "dest_level": 1, "dest_shelf": "L1-C5", "seen_min": -27},
+      {"label": "HN5192", "delivery_id": "DEL-3519", "po": "PO-3519", "line": 1, "qty": 36, "dest_facility": "FAC-L1", "dest_level": 1, "dest_shelf": "L1-C5", "seen_min": -34},
+      {"label": "LK5191", "delivery_id": "DEL-3519", "po": "PO-3519", "line": 2, "qty": 12, "dest_facility": "FAC-L1", "dest_level": 1, "dest_shelf": "L1-C5", "seen_min": -41},
+      {"label": "LK5192", "delivery_id": "DEL-3519", "po": "PO-3519", "line": 2, "qty": 12, "dest_facility": "FAC-L1", "dest_level": 1, "dest_shelf": "L1-C5", "seen_min": -48},
+      {"label": "DC5191", "delivery_id": "DEL-3519", "po": "PO-3519", "line": 3, "qty": 8, "dest_facility": "FAC-L1", "dest_level": 1, "dest_shelf": "L1-C5", "seen_min": -10},
+      {"label": "DC5192", "delivery_id": "DEL-3519", "po": "PO-3519", "line": 3, "qty": 8, "dest_facility": "FAC-L1", "dest_level": 1, "dest_shelf": "L1-C5", "seen_min": -17},
+      {"label": "RM5201", "delivery_id": "DEL-3520", "po": "PO-3520", "line": 1, "qty": 2, "dest_facility": "FAC-L4", "dest_level": 4, "dest_shelf": "L4-D1", "seen_min": -24},
+      {"label": "RM5202", "delivery_id": "DEL-3520", "po": "PO-3520", "line": 1, "qty": 2, "dest_facility": "FAC-L4", "dest_level": 4, "dest_shelf": "L4-D1", "seen_min": -31},
+      {"label": "RD5201", "delivery_id": "DEL-3520", "po": "PO-3520", "line": 2, "qty": 6, "dest_facility": "FAC-L4", "dest_level": 4, "dest_shelf": "L4-D1", "seen_min": -38},
+      {"label": "RD5202", "delivery_id": "DEL-3520", "po": "PO-3520", "line": 2, "qty": 6, "dest_facility": "FAC-L4", "dest_level": 4, "dest_shelf": "L4-D1", "seen_min": -45},
+      {"label": "RF5201", "delivery_id": "DEL-3520", "po": "PO-3520", "line": 3, "qty": 20, "dest_facility": "FAC-L4", "dest_level": 4, "dest_shelf": "L4-D1", "seen_min": -7},
+      {"label": "RF5202", "delivery_id": "DEL-3520", "po": "PO-3520", "line": 3, "qty": 20, "dest_facility": "FAC-L4", "dest_level": 4, "dest_shelf": "L4-D1", "seen_min": -14},
+      {"label": "FM5211", "delivery_id": "DEL-3521", "po": "PO-3521", "line": 1, "qty": 2, "dest_facility": "FAC-L4", "dest_level": 4, "dest_shelf": "L4-D2", "seen_min": -21},
+      {"label": "FM5212", "delivery_id": "DEL-3521", "po": "PO-3521", "line": 1, "qty": 2, "dest_facility": "FAC-L4", "dest_level": 4, "dest_shelf": "L4-D2", "seen_min": -28},
+      {"label": "FB5211", "delivery_id": "DEL-3521", "po": "PO-3521", "line": 2, "qty": 8, "dest_facility": "FAC-L4", "dest_level": 4, "dest_shelf": "L4-D2", "seen_min": -35},
+      {"label": "FB5212", "delivery_id": "DEL-3521", "po": "PO-3521", "line": 2, "qty": 8, "dest_facility": "FAC-L4", "dest_level": 4, "dest_shelf": "L4-D2", "seen_min": -42},
+      {"label": "LV5211", "delivery_id": "DEL-3521", "po": "PO-3521", "line": 3, "qty": 4, "dest_facility": "FAC-L4", "dest_level": 4, "dest_shelf": "L4-D2", "seen_min": -49},
+      {"label": "LV5212", "delivery_id": "DEL-3521", "po": "PO-3521", "line": 3, "qty": 4, "dest_facility": "FAC-L4", "dest_level": 4, "dest_shelf": "L4-D2", "seen_min": -11},
+      {"label": "RG5221", "delivery_id": "DEL-3522", "po": "PO-3522", "line": 1, "qty": 4, "dest_facility": "FAC-L4", "dest_level": 4, "dest_shelf": "L4-D3", "seen_min": -18},
+      {"label": "RG5222", "delivery_id": "DEL-3522", "po": "PO-3522", "line": 1, "qty": 4, "dest_facility": "FAC-L4", "dest_level": 4, "dest_shelf": "L4-D3", "seen_min": -25},
+      {"label": "SF5221", "delivery_id": "DEL-3522", "po": "PO-3522", "line": 2, "qty": 6, "dest_facility": "FAC-L4", "dest_level": 4, "dest_shelf": "L4-D3", "seen_min": -32},
+      {"label": "SF5222", "delivery_id": "DEL-3522", "po": "PO-3522", "line": 2, "qty": 6, "dest_facility": "FAC-L4", "dest_level": 4, "dest_shelf": "L4-D3", "seen_min": -39},
+      {"label": "EV5221", "delivery_id": "DEL-3522", "po": "PO-3522", "line": 3, "qty": 4, "dest_facility": "FAC-L4", "dest_level": 4, "dest_shelf": "L4-D3", "seen_min": -46},
+      {"label": "EV5222", "delivery_id": "DEL-3522", "po": "PO-3522", "line": 3, "qty": 4, "dest_facility": "FAC-L4", "dest_level": 4, "dest_shelf": "L4-D3", "seen_min": -8},
+      {"label": "PV5231", "delivery_id": "DEL-3523", "po": "PO-3523", "line": 1, "qty": 10, "dest_facility": "FAC-L4", "dest_level": 4, "dest_shelf": "L4-D4", "seen_min": -15},
+      {"label": "PV5232", "delivery_id": "DEL-3523", "po": "PO-3523", "line": 1, "qty": 10, "dest_facility": "FAC-L4", "dest_level": 4, "dest_shelf": "L4-D4", "seen_min": -22},
+      {"label": "MC5231", "delivery_id": "DEL-3523", "po": "PO-3523", "line": 2, "qty": 50, "dest_facility": "FAC-L4", "dest_level": 4, "dest_shelf": "L4-D4", "seen_min": -29},
+      {"label": "MC5232", "delivery_id": "DEL-3523", "po": "PO-3523", "line": 2, "qty": 50, "dest_facility": "FAC-L4", "dest_level": 4, "dest_shelf": "L4-D4", "seen_min": -36},
+      {"label": "SI5231", "delivery_id": "DEL-3523", "po": "PO-3523", "line": 3, "qty": 4, "dest_facility": "FAC-L4", "dest_level": 4, "dest_shelf": "L4-D4", "seen_min": -43},
+      {"label": "SI5232", "delivery_id": "DEL-3523", "po": "PO-3523", "line": 3, "qty": 4, "dest_facility": "FAC-L4", "dest_level": 4, "dest_shelf": "L4-D4", "seen_min": -50},
+      {"label": "AN5241", "delivery_id": "DEL-3524", "po": "PO-3524", "line": 1, "qty": 12, "dest_facility": "FAC-L4", "dest_level": 4, "dest_shelf": "L4-D5", "seen_min": -12},
+      {"label": "AN5242", "delivery_id": "DEL-3524", "po": "PO-3524", "line": 1, "qty": 12, "dest_facility": "FAC-L4", "dest_level": 4, "dest_shelf": "L4-D5", "seen_min": -19},
+      {"label": "WM5241", "delivery_id": "DEL-3524", "po": "PO-3524", "line": 2, "qty": 6, "dest_facility": "FAC-L4", "dest_level": 4, "dest_shelf": "L4-D5", "seen_min": -26},
+      {"label": "WM5242", "delivery_id": "DEL-3524", "po": "PO-3524", "line": 2, "qty": 6, "dest_facility": "FAC-L4", "dest_level": 4, "dest_shelf": "L4-D5", "seen_min": -33},
+      {"label": "LH5241", "delivery_id": "DEL-3524", "po": "PO-3524", "line": 3, "qty": 4, "dest_facility": "FAC-L4", "dest_level": 4, "dest_shelf": "L4-D5", "seen_min": -40},
+      {"label": "LH5242", "delivery_id": "DEL-3524", "po": "PO-3524", "line": 3, "qty": 4, "dest_facility": "FAC-L4", "dest_level": 4, "dest_shelf": "L4-D5", "seen_min": -47}
+    ]
+  }
 }
