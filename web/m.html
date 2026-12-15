@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=Plus+Jakarta+Sans:wght@600;700&family=Red+Hat+Mono:wght@500;600&display=swap">
-<link rel="stylesheet" href="/web/styles.css?v=10">
+<link rel="stylesheet" href="/web/styles.css?v=11">
 </head>
 <body class="mobile">
 <header class="mtop">
@@ -30,7 +30,15 @@
     <div id="scan-last" class="result hidden" aria-live="polite" style="padding:10px 12px"></div>
   </section>
 
-  <section id="m-where" class="stack"><div id="where-out" class="muted">Point the rear camera at a carton label or a driver's gate pass. Only the decoded code leaves the phone.</div></section>
+  <section id="m-where" class="stack"><div id="where-out" class="muted">Point the rear camera at a carton label or a driver's gate pass. Only the decoded code leaves the phone.</div>
+    <div class="wa-card stack">
+      <h2>Where am I?</h2>
+      <div id="wa-here" class="hidden"></div>
+      <div class="row wa-pick"><select id="wa-floor" aria-label="Floor"><option value="">Floor</option></select><select id="wa-shelf" aria-label="Shelf" disabled><option value="">Shelf</option></select></div>
+      <p class="muted small" id="wa-note" aria-live="polite">Point the camera at the shelf marker, or pick the shelf.</p>
+    </div>
+    <div class="row"><input id="wa-code" placeholder="No camera? Type the box code" aria-label="Box code" autocapitalize="characters" autocomplete="off" style="flex:1"><button id="wa-go">Check</button></div>
+  </section>
 
   <section id="m-receive" class="stack hidden">
     <label>Booking <select id="rc-del"></select></label>
@@ -107,10 +115,15 @@
 </main>
 <script type="importmap">{"imports": {"three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 <script src="/web/vendor/jsQR.js"></script>
+<script src="/web/vendor/aruco-cv.js"></script>
+<script src="/web/vendor/aruco.js"></script>
+<script src="/web/vendor/aruco-4x4-50.js"></script>
+<script src="/web/markers.js?v=1"></script>
 <script src="/web/common.js?v=10"></script>
 <script src="/web/proof.js?v=1"></script>
 <script src="/web/map.js?v=10"></script>
-<script src="/web/m.js?v=6"></script>
+<script src="/web/m.js?v=7"></script>
+<script src="/web/whereami.js?v=1"></script>
 <script src="/web/share.js?v=6"></script>
 <script type="module" src="/web/bim.js?v=10"></script>
 </body>

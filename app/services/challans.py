@@ -23,6 +23,13 @@ def _written() -> dict[str, Any]:
     return json.loads(p.read_text(encoding="utf-8")) if p.exists() else {"delivery_challans": [], "boxes": {}}
 
 
+def written(code: str) -> dict[str, Any] | None:
+    """What the box challan and the main challan of one box say, or None."""
+    w = _written()
+    b = w["boxes"].get(code)
+    return {"box": b, "main": next(d for d in w["delivery_challans"] if d["id"] == b["delivery_challan"])} if b else None
+
+
 def _check(name: str, challan: Any, record: Any) -> dict[str, Any]:
     return {"name": name, "challan": challan, "record": record, "ok": str(challan) == str(record)}
 

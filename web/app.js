@@ -715,7 +715,7 @@ function showScan(s, how) {
   if (!s || s.kind === "unknown") return;
   if (how === "map") { show("map"); siteMap.load(s.level ?? siteMap.level, s.pin_id ? { pins: [s.pin_id] } : {}); return; }
   if (s.pin_id) open3d({ items: [s.pin_id] });
-  else if (s.kind === "place") { if (window.bim3d) window.bim3d.from = s.place; open3d({ level: s.level }); }
+  else if (s.kind === "place") { if (window.bim3d && s.on_plan !== false) window.bim3d.from = s.place; open3d({ level: s.level }); }
 }
 function onPhoneScan(s) {
   phoneScans.unshift(s); phoneScans.length = Math.min(phoneScans.length, 20);

@@ -10,7 +10,10 @@ from collections import deque
 from typing import Any
 
 from app.alerts import sse
-from app.services import equipment, sitemap
+from app import display as dsp
+from app.db import session
+from app.models import Shelf
+from app.services import bim, equipment, sitemap
 
 CODE_RE = re.compile(r"^KY[CVESR]1:[A-Z0-9-]{2,20}$")
 RECENT: deque[dict[str, Any]] = deque(maxlen=20)
@@ -32,6 +35,12 @@ def locate(code: str) -> dict[str, Any]:
             p = sitemap.places()[pid]
             out.update(kind="place", place=pid, place_name=sitemap.name(pid), level=p["level"], status="ok",
                        answer=f"You are at {sitemap.name(pid)} (level {p['level']}).")
+            return out
+        with session() as s:  # a shelf only the 3D model draws
+            sh = s.get(Shelf, c.split(":")[1]) if c.startswith("KYS1:") else None
+        if sh:
+            out.update(kind="place", place=sh.id, place_name=dsp.place(sh.id), level=sh.level, status="ok", on_plan=False,
+                       answer=f"You are at {dsp.place(sh.id)}.")
         return out
     if c.startswith("KYV1:"):
         return {**out, "kind": "pass", "level": 0, "answer": f"Gate pass {c.split(':')[1]} scanned."}
@@ -41,7 +50,7 @@ def locate(code: str) -> dict[str, Any]:
     elif c.startswith("KYE1:"):
         e = equipment.find(c)
         pin_id = e.tag if e else None
-    pin = next((p for p in sitemap.item_pins() if p["id"] == pin_id), None) if pin_id else None
+    pin = next((p for p in bim.pins() if p["id"] == pin_id), None) if pin_id else None
     if not pin:
         return out
     pl = sitemap.places()
