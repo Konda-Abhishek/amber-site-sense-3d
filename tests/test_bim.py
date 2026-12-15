@@ -100,6 +100,7 @@ def test_stock_sits_on_its_own_shelf(site):
     for i in its:
         r = racks[i["place"]]
         assert i["place"] == i["should_be_place"]
+        assert int(i["pos"]["y"] // bim.FLOOR_H) == r["level"]  # web/bim.js picks the floor from the height like this
         assert r["x0"] < i["pos"]["x"] < r["x1"] and r["z0"] < i["pos"]["z"] < r["z1"]
 
 

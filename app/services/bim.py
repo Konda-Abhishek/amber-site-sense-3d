@@ -212,14 +212,18 @@ def _model_cached(key: str) -> dict[str, Any]:
 # Furnishings per place: (kind, how many, width x, depth z, height). Scenery only: never an item, never in items().
 PROPS: dict[str, list[tuple[str, int, float, float, float]]] = {
     "L0-DOCK": [("pallet", 8, 1.2, 1.0, 1.3), ("forklift", 1, 1.2, 2.6, 2.1)],
-    "L0-OFFICE": [("desk", 6, 1.6, 0.8, 0.75), ("cabinet", 4, 0.9, 0.5, 1.8)],
+    "L0-OFFICE": [("desk", 9, 1.6, 0.8, 0.75), ("cabinet", 4, 0.9, 0.5, 1.8)],
     "L0-WELFARE": [("table", 4, 1.8, 0.9, 0.75), ("cabinet", 5, 0.9, 0.5, 1.9)],
     "LAYDOWN": [("container", 2, 2.4, 6.0, 2.6), ("pipes", 4, 1.2, 5.0, 0.9), ("pallet", 6, 1.2, 1.0, 1.2)],
     "RECEIVING": [("pallet", 7, 1.2, 1.0, 1.3), ("forklift", 1, 1.2, 2.6, 2.1)],
     "plant": [("pump", 5, 1.4, 1.0, 1.1), ("tank", 3, 1.5, 1.5, 2.6), ("panel", 3, 1.0, 0.5, 2.1)],
     "room": [("panel", 7, 1.0, 0.6, 2.2)],
-    "shell": [("boards", 4, 2.4, 1.2, 0.8), ("toolbox", 3, 1.3, 0.7, 0.9), ("scaffold", 2, 1.8, 1.0, 3.2)],
+    "shell": [("boards", 6, 2.4, 1.2, 0.8), ("pallet", 12, 1.2, 1.0, 1.2), ("pipes", 3, 1.2, 5.0, 0.9),
+              ("toolbox", 4, 1.3, 0.7, 0.9), ("scaffold", 4, 2.2, 1.2, 3.2)],
 }
+for _lv in (1, 2, 3):  # the wing is office space on these floors
+    PROPS[f"L{_lv}-WING"] = [("desk", 24, 1.6, 0.8, 0.75), ("table", 4, 2.4, 1.1, 0.75), ("cabinet", 9, 0.9, 0.5, 1.8)]
+GAP = {"desk": 1.2, "table": 1.4, "cabinet": 0.05, "panel": 0.05, "pallet": 0.35, "pipes": 0.5}
 
 
 def _props(rng: random.Random, spaces: list[dict[str, Any]], outside: list[dict[str, Any]],
@@ -235,20 +239,28 @@ def _props(rng: random.Random, spaces: list[dict[str, Any]], outside: list[dict[
             continue
         placed: list[tuple[float, float, float, float]] = []
         for kind, count, w, d, h in specs:
-            for _ in range(count):
-                for _try in range(30):
-                    if sp["x1"] - sp["x0"] < w + 1.6 or sp["z1"] - sp["z0"] < d + 1.6:
-                        break
-                    x = rng.uniform(sp["x0"] + 0.8, sp["x1"] - 0.8 - w)
-                    z = rng.uniform(sp["z0"] + 0.8, sp["z1"] - 0.8 - d)
-                    if any(x < q[2] + 0.5 and x + w + 0.5 > q[0] and z < q[3] + 0.5 and z + d + 0.5 > q[1] for q in placed):
-                        continue
-                    if any(lv == sp["level"] and x - r < ax < x + w + r and z - r < az < z + d + r
-                           for lv, ax, az, r in keep_off):
-                        continue
-                    placed.append((x, z, x + w, z + d))
-                    out.append(_box(f"PROP-{len(out) + 1}", kind, sp["level"], x, z, x + w, z + d, h=h, space=sp["id"]))
+            gap = GAP.get(kind, 0.6)
+            left = count
+            for _try in range(60):  # tidy blocks of up to 2 x 3, the way people actually stack and lay things out
+                if left <= 0:
                     break
+                cols = min(left, 3 if _try < 30 else 1)
+                rows = min(2, left // cols) if _try < 30 else 1
+                bw, bd = cols * (w + gap) - gap, rows * (d + gap) - gap
+                if sp["x1"] - sp["x0"] < bw + 2 or sp["z1"] - sp["z0"] < bd + 2:
+                    continue
+                x0 = rng.uniform(sp["x0"] + 1, sp["x1"] - 1 - bw)
+                z0 = rng.uniform(sp["z0"] + 1, sp["z1"] - 1 - bd)
+                if any(x0 < q[2] + 1 and x0 + bw + 1 > q[0] and z0 < q[3] + 1 and z0 + bd + 1 > q[1] for q in placed):
+                    continue
+                if any(lv == sp["level"] and x0 - r < ax < x0 + bw + r and z0 - r < az < z0 + bd + r
+                       for lv, ax, az, r in keep_off):
+                    continue
+                placed.append((x0, z0, x0 + bw, z0 + bd))
+                for k in range(rows * cols):
+                    x, z = x0 + (k % cols) * (w + gap), z0 + (k // cols) * (d + gap)
+                    out.append(_box(f"PROP-{len(out) + 1}", kind, sp["level"], x, z, x + w, z + d, h=h, space=sp["id"]))
+                left -= rows * cols
     return out
 
 
@@ -318,11 +330,11 @@ def _slot(m: dict[str, Any], shelf_id: str, i: int) -> dict[str, float] | None:
     if not r:
         return None
     bays, beams = r["bays"], r["beams"]
-    bay, beam = i % bays, (i // bays) % beams
+    bay, beam = i % bays, beams - 1 - (i // bays) % beams  # top deck first: seen from above
     ln = r["z1"] - r["z0"]
     z = r["z0"] + (bay + 0.5) * ln / bays
     y = r["level"] * FLOOR_H + 0.15 + beam * (r["h"] / beams)
-    return {"x": round(r["x1"] - 0.35, 2), "y": round(y + 0.33, 2), "z": round(z, 2)}
+    return {"x": round((r["x0"] + r["x1"]) / 2, 2), "y": round(y + 0.33, 2), "z": round(z, 2)}
 
 
 def _shelves_3d_only(m: dict[str, Any]) -> set[str]:
