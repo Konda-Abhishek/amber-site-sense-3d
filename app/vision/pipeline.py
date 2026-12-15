@@ -1,4 +1,4 @@
-"""Per-camera, per-frame pipeline (Ã‚Â§8.1 for cartons, Ã‚Â§7.2 for gates).
+"""Per-camera, per-frame pipeline (§8.1 for cartons, §7.2 for gates).
 
     p = CameraPipeline(camera_dict)
     annotated, events = p.process(frame, t_s)      # t_s = seconds since start of the source
