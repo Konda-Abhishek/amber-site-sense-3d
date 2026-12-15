@@ -38,6 +38,34 @@ def find_q(q: str) -> dict:
     return _dump(find.find_material(q))
 
 
+class PlaceIn(BaseModel):
+    code: str                      # the box: KYC1:HH5121 or HH5121
+    shelf: str | None = None       # picked by hand
+    marker_id: int | None = None   # ArUco marker read by the phone
+    label: str | None = None       # shelf QR label, KYS1:L2-B1
+    typed: bool = False            # the box code was typed, not scanned
+    actor: str = "RCV-01"
+    save: bool = False             # False only answers; True records the place
+
+
+@router.get("/place/shelves")
+def place_shelves() -> dict:
+    from app.services import whereami
+
+    return {"shelves": whereami.shelves()}
+
+
+@router.post("/place/check")
+def place_check(body: PlaceIn) -> dict:
+    """'Where am I?': is this box on the right shelf? With save=true its place is recorded."""
+    from app.services import scanlocate, whereami
+
+    e = whereami.check(body.code[:40], body.shelf, body.marker_id, body.label, body.typed, body.actor, body.save)
+    if body.save and e.data.get("saved"):
+        scanlocate.announce(f"KYC1:{e.data['code']}", body.actor, "placed")  # open dashboards follow along
+    return _dump(e)
+
+
 @router.get("/challans/{item_id}")
 def challan_proof(item_id: str) -> dict:
     """Where an item is, with its box challan and delivery challan as proof."""
@@ -170,7 +198,10 @@ def scan(body: ScanIn) -> dict:
             sh = s.exec(select(Shelf).where(Shelf.marker_id == body.shelf_marker)).first()
             shelf_id = sh.id if sh else None
     e = find.where_does_this_go(code)
-    if e.status == "ok":
+    with session() as s:
+        c = s.exec(select(Carton).where(Carton.label_code == code)).first()
+    # Asking where a box goes says nothing about where it is: only a first sighting or a known shelf is recorded.
+    if e.status == "ok" and (shelf_id or c.last_seen_at is None):
         carton_rules.handle(carton_rules.CartonObservation(code=code, camera_id=f"PHONE:{body.actor}", source=body.source,
                                                            shelf_id=shelf_id, resting=bool(shelf_id), read_count=1))
     return _dump(e)

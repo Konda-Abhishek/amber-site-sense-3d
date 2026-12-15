@@ -8,6 +8,7 @@ let liveCountStart = 0;
 let clipFile = null;
 let lastCode = "", lastAt = 0;
 const who = () => $("#who").value;
+{ const t = $(".theme-toggle.floating"); if (t) $(".mtop").appendChild(t); } // in the header, so it never covers a button
 
 if (!window.isSecureContext) $("#secure-note").textContent = "Camera needs HTTPS (start uvicorn with --ssl-keyfile/--ssl-certfile) or localhost.";
 try { if ("BarcodeDetector" in window) detector = new BarcodeDetector({ formats: ["qr_code"] }); } catch (e) { detector = null; }
@@ -68,6 +69,7 @@ function announce(code) {
 }
 function showScan(i) {
   const b = $("#scan-last"); if (!b) return;
+  if (mode === "where" && /^KY[CS]1:/.test(i.code) && i.kind !== "unknown") { b.classList.add("hidden"); return; } // "Where am I?" gives the full answer
   b.className = `result ${i.kind === "unknown" ? "needs_human" : "ok"}`; b.style.padding = "10px 12px";
   b.innerHTML = `<b>${esc(i.code)}</b> · ${esc(i.answer)}`;
   if (navigator.vibrate) navigator.vibrate(i.kind === "unknown" ? [80, 60, 80] : 50);
@@ -75,6 +77,7 @@ function showScan(i) {
 // What a decoded code does depends on the tab; every code is also announced so the laptop dashboard follows along.
 async function tick() {
   const v = $("#video"); if (!v.videoWidth) return;
+  if (mode === "where") WhereAmI.look(v); // the printed shelf marker says where the person is
   const codes = (await decodeFrom(v, v.videoWidth, v.videoHeight)).map((c) => c.trim().toUpperCase()).filter((c) => LABEL_RE.test(c) || CODE_RE.test(c));
   for (const code of codes) {
     if (mode === "receive") {
@@ -93,14 +96,16 @@ async function tick() {
     }
     if (mode === "3d") {
       if (!info || info.kind === "unknown") continue;
-      if (info.kind === "place") { withBim((b) => { b.from = info.place; b.open({ level: info.level }).catch(bimFail); }); }
+      if (info.kind === "place") { withBim((b) => { if (info.on_plan !== false) b.from = info.place; b.open({ level: info.level }).catch(bimFail); }); }
       else if (info.pin_id) open3d({ items: [info.pin_id] });
       continue;
     }
     if (mode === "ask") { if (CODE_RE.test(code)) ask(`where is ${code}`); continue; }
+    if (mode === "where" && code.startsWith("KYS1:")) { WhereAmI.label(code); continue; }
+    if (mode === "where" && code.startsWith("KYC1:")) { await WhereAmI.setBox(code.slice(5)); continue; }
     if (mode === "where" && CODE_RE.test(code)) {
       const e = await api("/api/scan", { json: { code, source: "phone", actor: who() } });
-      $("#where-out").innerHTML = envHtml(e).replace('class="big" style="font-size:1.15rem', 'class="big" style="font-size:1.6rem');
+      WhereAmI.show(e);
       speak(e.answer);
       if (navigator.vibrate) navigator.vibrate(e.status === "ok" ? 60 : [80, 60, 80]);
     }
