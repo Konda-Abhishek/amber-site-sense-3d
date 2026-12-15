@@ -542,3 +542,26 @@ table.kv td { padding: 4px 0; border-top: 0; font-size: 12px; word-break: break-
 .gd-unk dt { color: var(--muted); } .gd-unk dd { margin: 0; } .gd-unk dd b { font-weight: 600; }
 /* one more page in the rail: tighter spacing so every icon still fits on a laptop screen */
 @media (min-width: 768px) and (max-height: 860px) { .rail { padding: 14px 0; } .rail .brand { margin-bottom: 12px; } .rail nav { gap: 0; } .rail nav button { height: 42px; } .rail nav button.on::before { top: 9px; bottom: 9px; } }
+
+/* Shared Perception */
+.shared-top { display: grid; gap: 16px; }
+.pair-body { display: flex; gap: 18px; align-items: flex-start; flex-wrap: wrap; }
+.pair-body img { background: #fff; border-radius: var(--r-lg); padding: 6px; }
+.pair .mono, #sh-url { font-family: "Red Hat Mono", monospace; font-size: 13px; word-break: break-all; }
+.grid-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; }
+.sh-feed { margin-top: 10px; display: grid; gap: 6px; font-size: 12px; line-height: 17px; }
+.sh-res { display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; }
+#sh-video { max-height: 36vh; object-fit: cover; }
+.mobile #sh-hud .result { font-size: 14px; }
+
+/* 3D view on the phone: one column, shorter canvas, cards sit over the top of the canvas */
+.mobile .bim-bar { flex-wrap: wrap; }
+.mobile .bim-body { grid-template-columns: minmax(0, 1fr); }
+.mobile .bim-view { height: 56vh; min-height: 300px; touch-action: none; }
+.mobile .bim-side { height: auto; min-height: 0; max-height: 220px; }
+.mobile .bim-card, .mobile .bim-pip { top: 8px; left: 8px; right: 8px; width: auto; max-height: 44vh; overflow: auto; }
+.mobile .bim-view { isolation: isolate; order: 1; }  /* labels carry big inline z-indexes: keep them under the cards */
+.mobile .bim-steps { position: static; order: 2; width: auto; }
+.mobile .bim-side { order: 3; }
+.mobile #map-scan { align-self: flex-start; }
+#secure-note:empty { display: none; }

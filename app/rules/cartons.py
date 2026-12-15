@@ -37,6 +37,7 @@ class CartonObservation:
     bbox: list[float] | None = None
     track_id: int | None = None
     level: int | None = None         # phone/glasses may pass a level (e.g. from a scanned shelf marker)
+    cam_kind: str | None = None      # feeds with no Camera row (Shared Perception phones) say what they are
 
 
 def read_quality(resting: bool, reads: int, cam_kind: str | None, source: str | None = None) -> float:
@@ -72,7 +73,7 @@ def handle(obs: CartonObservation) -> Envelope:
                    human_action="Check the label against the delivery paperwork; do not put it away until matched.",
                    data={"code": obs.code}, sources=[{"type": "camera_frame", "id": obs.camera_id,
                                                       "timestamp": clock.iso(now)}], started=t0)
-    kind = cam.kind if cam else ("pov" if obs.source in ("phone", "glasses") else None)
+    kind = cam.kind if cam else (obs.cam_kind or ("pov" if obs.source in ("phone", "glasses") else None))
     level = obs.level if obs.level is not None else (cam.level if cam and kind in FLOOR_KINDS else None)
     shelf_level = None
     if obs.shelf_id:

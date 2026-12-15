@@ -17,7 +17,7 @@ from fastapi.staticfiles import StaticFiles
 from app.jobs import JobLoop
 from app.mcp_auth import MCPAuth
 from app.mcp_server import mcp
-from app.routers import bim, core, maps, network
+from app.routers import bim, core, maps, network, shared
 from app.settings import OUTPUT, PROOF, ROOT, SNAPSHOTS
 from app.vision.worker import MANAGER
 
@@ -55,6 +55,8 @@ app.include_router(core.router)
 app.include_router(network.router)
 app.include_router(maps.router)
 app.include_router(bim.router)
+app.include_router(shared.router)
+app.include_router(shared.api)
 app.mount("/mcp", MCPAuth(mcp_app))  # bearer token (AMBER_MCP_TOKEN) or this machine only
 app.mount("/web", StaticFiles(directory=ROOT / "web"), name="web")
 app.mount("/snapshots", StaticFiles(directory=SNAPSHOTS), name="snapshots")
