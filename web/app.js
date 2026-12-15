@@ -3,7 +3,7 @@ const ALERT_TYPES = ["vehicle_arrived", "vehicle_wrong_gate", "vehicle_early", "
 let current = store("tab") || "live";
 const lights = {};
 
-const TITLES = { live: "Overview", deliveries: "Deliveries", gates: "Gates", alerts: "Alerts", cartons: "Cartons", equipment: "Equipment", receive: "Receive", map: "Find it", bim: "3D site", find: "Find", supervisors: "Supervisors" };
+const TITLES = { live: "Overview", deliveries: "Deliveries", gates: "Gates", alerts: "Alerts", cartons: "Cartons", equipment: "Equipment", receive: "Receive", goods: "Goods", map: "Find it", bim: "3D site", find: "Find", supervisors: "Supervisors" };
 function show(tab) {
   if (!TITLES[tab]) tab = "live";
   if (tab === "deliveries" && !NARROW.matches) tab = "live";
@@ -25,6 +25,7 @@ async function refresh() {
     if (current === "cartons") await cartonsTab();
     if (current === "equipment") await equipTab();
     if (current === "receive") await receiveTab();
+    if (current === "goods") await goodsTab();
     if (current === "find") await shelfGrid();
     if (current === "map") await siteMap.load(siteMap.level);
     if (current === "bim") withBim((b) => b.open({}));
@@ -396,6 +397,39 @@ async function receiveTab() {
 $("#rc-status").onclick = async () => { const e = await api(`/api/deliveries/${$("#rc-del").value}`); $("#rc-out").innerHTML = envHtml(e) + (e.data.seen_offsets ? `<p>Seen with clip offsets: ${Object.entries(e.data.seen_offsets).map(([k, v]) => `${k} @ ${v}s`).join(", ")}</p>` : ""); };
 $("#rc-ev").onclick = () => { window.location = `/api/deliveries/${$("#rc-del").value}/evidence`; };
 
+// ---- goods: placed, not placed, needs attention, issued, unknown ----
+const GD_CHIP = { placed: "ok", not_placed: "info", problem: "crit", out: "" };
+let gd = null, gdGroup = "";
+const gdWhen = (t) => { if (!t) return ""; const m = Math.round((new Date(gd.now) - new Date(t)) / 60000); return m < 1 ? "just now" : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`; };
+const gdDemo = (r) => (r.source === "demo" ? ' <span class="chip human">Demo</span>' : "");
+async function goodsTab() { gd = await api("/api/goods"); goodsRender(); }
+function goodsRender() {
+  if (!gd) return;
+  const q = $("#gd-q").value.trim().toLowerCase(), src = $("#gd-src").value, all = gd.goods.length + gd.unknown.length;
+  const fits = (r) => (!src || r.source === src) && (!q || [r.id, r.item, r.looks_like, r.supplier, r.where, r.goes_to, r.status_word, r.label].some((x) => String(x || "").toLowerCase().includes(q)));
+  $("#gd-stats").innerHTML = [{ id: "", name: "Everything", count: all, demo: gd.groups.reduce((n, g) => n + g.demo, 0) }, ...gd.groups].map((g) =>
+    `<button class="gd-stat gd-${g.id || "all"}" data-g="${g.id}" aria-pressed="${g.id === gdGroup}"><b>${g.count}</b><span>${esc(g.name)}</span><small>${g.demo ? `${g.demo} demo` : "all from site records"}</small></button>`).join("");
+  $$("#gd-stats button").forEach((b) => (b.onclick = () => { gdGroup = b.dataset.g; $("#gd-status").value = ""; goodsRender(); }));
+  const inGroup = gd.goods.filter((r) => !gdGroup || r.group === gdGroup);
+  const words = [...new Set(inGroup.map((r) => r.status_word))], sel = $("#gd-status"), was = sel.value;
+  sel.innerHTML = `<option value="">Any status</option>` + words.map((w) => `<option>${esc(w)}</option>`).join("");
+  sel.value = words.includes(was) ? was : ""; sel.classList.toggle("hidden", gdGroup === "unknown");
+  const rows = inGroup.filter((r) => fits(r) && (!sel.value || r.status_word === sel.value));
+  const name = gd.groups.find((g) => g.id === gdGroup)?.name || "Goods";
+  $("#gd-goods").innerHTML = gdGroup === "unknown" ? "" : `<div class="section-head"><h2>${esc(name)} <span class="muted">(${rows.length})</span></h2></div>` + (rows.length ? `<div class="table-wrap"><table class="gd-table">
+    <thead><tr><th>Item</th><th>Status</th><th>Where it is now</th><th>Where it belongs</th><th>Next step</th></tr></thead><tbody>${rows.map((r) => `<tr>
+    <td><b>${esc(r.item)}</b>${gdDemo(r)}<div class="muted small">${esc(r.id)} · ${r.pieces} ${r.pieces === 1 ? "piece" : "pieces"}${r.supplier ? " · " + esc(r.supplier) : ""}</div></td>
+    <td><span class="chip ${GD_CHIP[r.group]}">${esc(r.status_word)}</span></td>
+    <td>${esc(r.where)}<div class="muted small">${gdWhen(r.seen_at)}</div></td><td>${esc(r.goes_to)}</td>
+    <td>${esc(r.next_step)}${r.on_3d ? `${r.next_step ? "<br>" : ""}<button class="gd-3d" data-id="${esc(r.id)}">See in 3D</button>` : ""}</td></tr>`).join("")}</tbody></table></div>` : '<p class="muted">Nothing matches. Clear the search or pick another group.</p>');
+  $$("#gd-goods .gd-3d").forEach((b) => (b.onclick = () => open3d({ items: [b.dataset.id] })));
+  const unk = gd.unknown.filter(fits), showUnk = gdGroup === "unknown" || (!gdGroup && !sel.value);
+  $("#gd-unknown").innerHTML = !showUnk ? "" : `<div class="section-head"><h2>Unknown packages <span class="muted">(${unk.length})</span></h2></div>` + (unk.length ? `<div class="grid">${unk.map((u) => `<div class="card gd-unk">
+    ${u.photo ? `<img src="${esc(u.photo)}" alt="Camera picture of the package">` : ""}<h3>${esc(u.looks_like)}${gdDemo(u)}</h3>
+    <dl><dt>Found</dt><dd>${esc(u.where)}${u.seen_at ? `, ${gdWhen(u.seen_at)}` : ""}</dd><dt>Label</dt><dd>${esc(u.label)}</dd>${u.size ? `<dt>Size</dt><dd>${esc(u.size)}</dd>` : ""}${u.possible_match ? `<dt>Match</dt><dd>${esc(u.possible_match)}</dd>` : ""}<dt>Do next</dt><dd><b>${esc(u.next_step)}</b></dd></dl></div>`).join("")}</div>` : '<p class="muted">No unknown packages match.</p>');
+}
+$("#gd-q").oninput = $("#gd-status").onchange = $("#gd-src").onchange = goodsRender;
+
 // ---- find + shelf grid ----
 async function doFind(q) {
   const e = await api(`/api/find?q=${encodeURIComponent(q)}`);
@@ -581,7 +615,7 @@ $$("#quick button").forEach((b) => (b.onclick = () => ask(b.textContent)));
 $("#top-find").onclick = () => show("map");
 
 listen("/api/stream", {
-  alert: (a) => { toast(a); refreshBadges(); if (["alerts", "gates", "cartons", "equipment", "map"].includes(current)) refresh(); if (["live", "deliveries"].includes(current)) dlRefresh(); },
+  alert: (a) => { toast(a); refreshBadges(); if (["alerts", "gates", "cartons", "equipment", "goods", "map"].includes(current)) refresh(); if (["live", "deliveries"].includes(current)) dlRefresh(); },
   alert_update: () => { refreshBadges(); if (["alerts", "gates", "cartons", "supervisors"].includes(current)) refresh(); },
   shelf_light: (ev) => pulse(ev),
   reset: () => { closeDrawer(); refresh(); },
