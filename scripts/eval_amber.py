@@ -40,8 +40,7 @@ def setup_site(db_path: Path) -> None:
     os.environ["AMBER_MOCK_DIR"] = str(db_path.parent / "eval_amber_mock")
     from app import db, display
     from app.seed import seed
-    from app.settings import cameras_cfg
-    from app.vision.scripted import ScriptedPipeline, load
+    from app.vision.scripted import ScriptedPipeline, demo_cameras, load
 
     if db_path.exists():
         db_path.unlink()
@@ -49,7 +48,7 @@ def setup_site(db_path: Path) -> None:
     seed()
     display.forget()
     frame = np.zeros((720, 1280, 3), np.uint8)
-    for cam in cameras_cfg():
+    for cam in demo_cameras():
         if not cam.get("script"):
             continue
         p = ScriptedPipeline(cam, load(cam["script"]))

@@ -64,12 +64,14 @@ def _inside(x: float, y: float, b: Box) -> bool:
     return b[0] <= x <= b[2] and b[1] <= y <= b[3]
 
 
-def below(frame: np.ndarray, box: Box, blocked: list[Box], known: set[str], level: int | None = None) -> str | None:
+def below(frame: np.ndarray, box: Box, blocked: list[Box], known: set[str], level: int | None = None,
+          spare: float = 0.0) -> str | None:
     """The shelf named right below `box`. None when nothing is readable or two names are equally near."""
     H, W = frame.shape[:2]
     x1, y1, x2, y2 = box
     bw, bh = x2 - x1, y2 - y1
-    cx1, cx2 = int(max(0, x1 - 0.3 * bw)), int(min(W, x2 + 0.3 * bw))
+    out = 0.3 + 2 * spare  # `spare`: how far (in box widths) the real box may reach past `box` on each side
+    cx1, cx2 = int(max(0, x1 - out * bw)), int(min(W, x2 + out * bw))
     cy1, cy2 = int(max(0, y2 - 0.05 * bh)), int(min(H, y2 + max(1.0 * bh, 0.15 * H)))
     crop = frame[cy1:cy2, cx1:cx2]
     if crop.shape[0] < 12 or crop.shape[1] < 24:
@@ -86,7 +88,7 @@ def below(frame: np.ndarray, box: Box, blocked: list[Box], known: set[str], leve
             continue  # cut off at the side: half a name is not a name
         p = poly / k + (cx1, cy1)
         tx, ty = (p.min(axis=0) + p.max(axis=0)) / 2
-        if ty <= y2 or not x1 <= tx <= x2 or any(_inside(tx, ty, b) for b in blocked):
+        if ty <= y2 or not x1 - spare * bw <= tx <= x2 + spare * bw or any(_inside(tx, ty, b) for b in blocked):
             continue  # not directly below this box, or printed on a label or another box
         near.append((abs(tx - (x1 + x2) / 2) / bw + (ty - y2) / bh, sid))
     near.sort()

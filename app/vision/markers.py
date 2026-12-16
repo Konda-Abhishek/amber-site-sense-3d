@@ -63,3 +63,19 @@ def shelf_for_box(box: tuple[float, float, float, float], markers: list[Marker])
         if dx < best_dx:
             best, best_dx = m, dx
     return best
+
+
+def shelf_for_code(code: tuple[float, float, float, float], markers: list[Marker]) -> Marker | None:
+    """The shelf marker under a QR code. The box reaches further down than its label, so a marker up to 3 marker sides
+    plus 1.2 code heights below still belongs to it; the nearest one wins, sideways first."""
+    x1, y1, x2, y2 = code
+    cx, qh = (x1 + x2) / 2, max(1.0, y2 - y1)
+    best, best_d = None, 1e9
+    for m in markers:
+        mx, my = m.center
+        if m.kind != "shelf" or my <= y2 or my - y2 > 3 * m.side + 1.2 * qh:
+            continue
+        d = abs(mx - cx) + 0.5 * (my - y2)
+        if abs(mx - cx) <= 2.5 * max(x2 - x1, m.side) and d < best_d:
+            best, best_d = m, d
+    return best

@@ -126,7 +126,7 @@ sequenceDiagram
 
 ## Demo Walkthrough
 
-> **Note:** Demo clips run in *scripted mode*: detections are replayed from each clip's `.script.json` through the real rules, alerts, and tools (vision is bypassed). Remove `script:` in `config/cameras.yaml` to run the real vision pipeline.
+> **Note:** Every camera runs the real vision pipeline on its clip: QR codes, shelf and room markers and number plates are read from the picture, and confidence is worked out from how often and how clearly they were read. The footage is sample video; in `*_real.mp4` readable codes were added to the boxes and racks. The `.script.json` files are fixed replays used only by the tests and the Amber evaluation.
 
 | Camera / Page | Trigger | What It Demonstrates |
 |---|---|---|

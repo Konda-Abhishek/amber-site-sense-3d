@@ -13,15 +13,17 @@ from app.amber import tools as T
 
 
 @pytest.fixture()
-def demo_clips(site):
-    """Play every scripted clip once, exactly like the demo and the eval script do."""
+def demo_clips(site, monkeypatch):
+    """Play every scripted clip once, exactly like the eval script does, with the cameras set up as replays."""
+    import app.settings
     from app import display
-    from app.settings import cameras_cfg
-    from app.vision.scripted import ScriptedPipeline, load
+    from app.vision.scripted import ScriptedPipeline, demo_cameras, load
 
     display.forget()
+    cams = demo_cameras()
+    monkeypatch.setattr(app.settings, "cameras_cfg", lambda: cams)
     frame = np.zeros((720, 1280, 3), np.uint8)
-    for cam in cameras_cfg():
+    for cam in cams:
         if not cam.get("script"):
             continue
         p = ScriptedPipeline(cam, load(cam["script"]))
@@ -36,12 +38,11 @@ def demo_clips(site):
 
 def _play_kinds(site, kinds: tuple[str, ...]):
     from app import display
-    from app.settings import cameras_cfg
-    from app.vision.scripted import ScriptedPipeline, load
+    from app.vision.scripted import ScriptedPipeline, demo_cameras, load
 
     display.forget()
     frame = np.zeros((720, 1280, 3), np.uint8)
-    for cam in cameras_cfg():
+    for cam in demo_cameras():
         if not cam.get("script") or cam.get("kind") not in kinds:
             continue
         p = ScriptedPipeline(cam, load(cam["script"]))

@@ -13,7 +13,7 @@ import numpy as np
 
 from app.rules.vehicles import record_uptime
 from app.settings import ROOT, S, cameras_cfg
-from app.vision import annotate
+from app.vision import anpr, annotate
 from app.vision.pipeline import CameraPipeline
 
 log = logging.getLogger("worker")
@@ -87,6 +87,10 @@ class CameraWorker(threading.Thread):
             period = 1.0 / min(src_fps, 25.0)  # smooth preview: every frame
         else:
             self.pipeline = CameraPipeline({**self.cam, "_w": w, "_h": h})
+            if self.cam.get("kind") == "gate":
+                self.status = "loading the plate reader"
+                anpr.warmup()  # before the clock starts, or the first truck is gone by the time it is ready
+                self.pipeline.models = ["wechat_qrcode", "aruco", *(anpr.models() or ["anpr-off"])]
             period = 1.0 / float(S("fps_process", 5))
         t_start = time.monotonic()
         next_t = t_start
@@ -173,11 +177,10 @@ class CameraManager:
         if vdir.is_dir():
             for mp4 in sorted(vdir.glob("*.mp4")):
                 rel = f"videos/{mp4.name}"
-                sc = mp4.with_suffix(".script.json")
                 out.append({
                     "label": mp4.name,
                     "source": rel,
-                    "script": f"videos/{sc.name}" if sc.exists() else None,
+                    "script": None,  # a clip chosen here is always really read
                     "kind": "video",
                 })
         return out

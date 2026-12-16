@@ -54,6 +54,19 @@ from app.vision import crops
 
 log = logging.getLogger("scripted")
 
+# The fixed replays the tests and the Amber evaluation use for repeatable facts. The cameras themselves run real vision.
+DEMO_SCRIPTS = {"CAM-GATE-1": "04_gate_vehicles", "CAM-GATE-2": "gate2", "CAM-HOIST-3": "02_hoist_l3", "CAM-AISLE-2": "06_forklift_aisle",
+                "CAM-ROOM-L3PR": "05_install_room", "CAM-ENTRANCE": "07_site_entrance", "CAM-POV": "01_gate_pov"}
+
+
+def demo_cameras() -> list[dict[str, Any]]:
+    """The cameras as fixed replays (tests and evaluation only)."""
+    from app.settings import cameras_cfg
+
+    return [{**c, "source": f"videos/{DEMO_SCRIPTS[c['id']]}.mp4", "script": f"videos/{DEMO_SCRIPTS[c['id']]}.script.json"}
+            for c in cameras_cfg() if c["id"] in DEMO_SCRIPTS]
+
+
 COLORS = {"ok": (90, 200, 90), "needs_human": (40, 180, 250), "unmatched": (60, 60, 235), "error": (60, 60, 235),
           "alert": (60, 60, 235), "pending": (200, 200, 200)}
 

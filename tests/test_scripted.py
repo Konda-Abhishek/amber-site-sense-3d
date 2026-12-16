@@ -4,8 +4,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from app.settings import cameras_cfg
-from app.vision.scripted import ScriptedPipeline, load
+from app.vision.scripted import ScriptedPipeline, demo_cameras, load
 from tests.conftest import alerts_of, booking
 
 FRAME = np.zeros((720, 1280, 3), np.uint8)
@@ -20,7 +19,7 @@ EXPECTED = {
 
 
 def play(cam_id: str) -> ScriptedPipeline:
-    cam = next(c for c in cameras_cfg() if c["id"] == cam_id)
+    cam = next(c for c in demo_cameras() if c["id"] == cam_id)
     p = ScriptedPipeline(cam, load(cam["script"]))
     p.start()
     end = max([e["t"] for e in p.events] + [0]) + 1
