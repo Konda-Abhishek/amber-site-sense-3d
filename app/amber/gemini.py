@@ -18,7 +18,6 @@ from concurrent.futures import TimeoutError as FuturesTimeout
 from typing import Any
 
 from app.amber import context as ctx
-from app.amber import harness as H
 from app.amber import tools as T
 from app.amber.base import SYSTEM, AmberProvider
 from app.envelope import Envelope
@@ -130,8 +129,13 @@ class GeminiProvider(AmberProvider):
             contents.append(r.candidates[0].content)
             parts = []
             for c in calls:
-                args = H.write_args(c.name, dict(c.args or {}), T.WRITE_TOOLS)  # one guard: never self-confirm
+                args = {k: v for k, v in dict(c.args or {}).items() if k != "actor"}
+                if c.name in T.WRITE_TOOLS:
+                    args["confirm"] = False  # writes from chat always need a person's second step
+                t_tool = time.monotonic()
                 e = T.call(c.name, args)
+                if c.name in T.PACK_TOOLS:  # investigations run their own agents on their own budget
+                    start += time.monotonic() - t_tool
                 envs.append(e)
                 parts.append(t.Part.from_function_response(name=c.name, response=compact(e)))
             contents.append(t.Content(role="user", parts=parts))

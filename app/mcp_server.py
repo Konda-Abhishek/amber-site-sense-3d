@@ -27,6 +27,9 @@ How to use the results:
 - status=unmatched: say it is not in Kaya's records. Never guess a match.
 - record_instruction returns data.links.record: a page where a person holds a button and speaks an instruction
   for a supervisor; they see the words and confirm there. Give the user that link.
+- investigate_lost_box, floor_stock_check and delivery_dispute run slower investigations in parallel and only report.
+  Their data.offers are follow-ups (a move request, a message, an evidence pack): suggest them; never call a write
+  tool from them without the user's yes.
 - Write tools (confirm_vehicle_match, report_damage, post_supervisor_alert, notify_role) change site records. Call once
   without confirm to get a preview, show it to the user, and only call again with confirm=true after the user
   says yes.
@@ -51,6 +54,8 @@ ANNOTATIONS = {
     # Phase 3: app tools (MCP clients get stream/clip/map URLs in data.links instead of a ui_action)
     "open_camera": READ, "play_clip": READ, "show_on_map": READ, "search_everything": READ, "site_summary": READ,
     "explain_alert": READ, "item_history": READ, "notify_role": WRITE, "record_instruction": READ,
+    # Investigation Pack: read-only
+    "investigate_lost_box": READ, "floor_stock_check": READ, "delivery_dispute": READ,
 }
 
 
@@ -198,6 +203,28 @@ def record_instruction(to: str | None = None) -> str:
     """Let a person speak an instruction for a supervisor ('SUP-L2', 'the L2 supervisor'; optional). Returns
     data.links.record, a hold-to-talk page; the person checks the words and taps Confirm there."""
     return _out(T.TOOLS["record_instruction"](to))
+
+
+@mcp.tool(annotations=ANNOTATIONS["investigate_lost_box"])
+def investigate_lost_box(item: str, since: str | None = None, until: str | None = None,
+                         max_cameras: int = 4, budget_s: float = 20.0) -> str:
+    """Rebuild where a box went (box code like DM0401 or item words): every camera on its route is scanned in
+    parallel, then the journey and its last confirmed place are returned with sources. Read-only."""
+    return _out(T.TOOLS["investigate_lost_box"](item, since, until, max_cameras, budget_s))
+
+
+@mcp.tool(annotations=ANNOTATIONS["floor_stock_check"])
+def floor_stock_check(level: int | None = None, stale_hours: float | None = None) -> str:
+    """End-of-day stock check, one floor per worker (level 0-4, or every floor): missing, wrong shelf, wrong floor,
+    not seen lately and unknown labels, per floor supervisor. Read-only."""
+    return _out(T.TOOLS["floor_stock_check"](level, stale_hours))
+
+
+@mcp.tool(annotations=ANNOTATIONS["delivery_dispute"])
+def delivery_dispute(delivery_id: str, claimed_count: int | None = None, claimed_codes: str | None = None) -> str:
+    """Compare a supplier's claim about a delivery (DEL-2211; count and/or comma-separated box codes) with the
+    records, the gate count and where each box was seen afterwards. Read-only; offers the evidence pack."""
+    return _out(T.TOOLS["delivery_dispute"](delivery_id, claimed_count, claimed_codes))
 
 
 def main() -> None:

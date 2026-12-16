@@ -327,10 +327,49 @@ def amber_confirm(body: ConfirmIn) -> dict:
         actx.reset(token)
     actx.remember(body.history_id, {"user": f"(confirmed {body.tool})", "reply": e.answer, "tools": [body.tool],
                                     "status": e.status})
-    from app.amber import harness
-
-    harness.record_turn(harness.step(e, body.role, "confirm", body.tool))
     return e.model_dump()
+
+
+class ToolIn(BaseModel):
+    tool: str
+    args: dict[str, Any] = {}
+    role: str | None = None
+    history_id: str | None = None
+
+
+@router.get("/amber/tools")
+def amber_tools() -> dict:
+    """Every Amber tool with its parameters (for the terminal client): name, params {name: [type, hint]}, write."""
+    from app.amber import tools as T
+
+    return {"tools": [{"name": n, "params": {k: list(v) for k, v in T.PARAMS[n].items() if k not in ("confirm", "actor")},
+                       "write": n in T.WRITE_TOOLS, "pack": n in T.PACK_TOOLS} for n in T.TOOLS]}
+
+
+@router.post("/amber/tool")
+def amber_tool(body: ToolIn) -> dict:
+    """Run one Amber tool with exact arguments (the terminal's commands). A write tool only ever returns its
+    preview here (confirm is forced off); sending it is POST /api/amber/confirm, after a person says yes."""
+    from app.amber import context as actx
+    from app.amber import tools as T
+
+    if body.tool not in T.TOOLS:
+        raise HTTPException(404, f"no tool {body.tool}")
+    args = {k: v for k, v in body.args.items() if k != "actor"}
+    if body.tool in T.WRITE_TOOLS:
+        args["confirm"] = False  # a preview only; sending is POST /api/amber/confirm after a yes
+    token = actx.set_current(actx.make(body.role, None, body.history_id))
+    try:
+        e = T.call(body.tool, args)
+    finally:
+        actx.reset(token)
+    actx.remember(body.history_id, {"user": f"({body.tool})", "reply": e.answer, "tools": [body.tool], "status": e.status})
+    out = e.model_dump()
+    d = out.setdefault("data", {})
+    d.setdefault("_tool", body.tool)
+    if d.get("needs_confirmation") and d.get("confirm_call") and not d.get("confirm"):
+        d["confirm"] = {**d["confirm_call"], "preview": e.answer}
+    return out
 
 
 class InstructionIn(BaseModel):
@@ -346,16 +385,12 @@ def instruction_preview(body: InstructionIn) -> dict:
     from app.amber import actions as A
     from app.amber import context as actx
 
-    from app.amber import harness
-
     token = actx.set_current(actx.make(body.role, None, None))
     try:
         e = A.flag_instruction(body.text, to=body.to)
     finally:
         actx.reset(token)
     d = e.data
-    harness.record_turn(harness.step(e, body.role, "recorder_preview",
-                                     (d.get("confirm_call") or {}).get("tool") or "flag_instruction"))
     if d.get("needs_confirmation"):
         d["confirm"] = {**d["confirm_call"], "preview": e.answer, "fields": d.get("preview_fields")}
     return e.model_dump()

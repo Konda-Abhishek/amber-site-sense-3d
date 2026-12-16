@@ -12,6 +12,14 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 
+@pytest.fixture(autouse=True)
+def no_real_ai(monkeypatch):
+    """Tests never call a real model, even with keys in .env (blank values count as 'no key' and stop .env refilling
+    them). Tests that exercise the agents set a fake key and a fake client themselves."""
+    for k in ("GEMINI_API_KEY", "ANTHROPIC_API_KEY"):
+        monkeypatch.setenv(k, "")
+
+
 @pytest.fixture()
 def site(tmp_path, monkeypatch):
     monkeypatch.setenv("AMBER_DB", str(tmp_path / "t.db"))

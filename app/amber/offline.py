@@ -65,7 +65,7 @@ class OfflineProvider(AmberProvider):
         c = c or ctx.current()
         t = text.strip()
         u = t.upper()
-        low = t.lower()
+        low = t.lower().replace("\u2019", "'").replace("\u2018", "'")  # phones and speech type curly apostrophes: can’t -> can't
         code = re.search(CODE, u)
         dl = re.search(DEL, u)
         plate = re.search(PLATE, u)
@@ -83,6 +83,18 @@ class OfflineProvider(AmberProvider):
                      r"\bspeak an instruction\b", low):
             who_m = re.search(r"\b(?:for|to) (?:the )?(.+?supervisor|.+?lead)\b", low)
             return [("record_instruction", {"to": R.resolve_role(who_m.group(1)) if who_m else None})]
+        # ---- Investigation Pack: read-only investigations split across parallel workers
+        if dl and re.search(r"\b(dispute|disputes|disputing|supplier (?:says|said|claims|claimed)|they (?:say|claim)|claims?)\b", low):
+            n = re.search(r"\b(\d{1,3})\s+(?:boxes|cartons|packages|items)\b", low)
+            return [("delivery_dispute", {"delivery_id": _d(dl.group(1)), "claimed_count": int(n.group(1)) if n else None})]
+        if re.search(r"\bstock[ -]?(?:check|take)\b|\bend[- ]of[- ](?:the )?(?:day|shift) check\b|\breconcile\b", low):
+            lv = re.search(r"\b(?:level|floor|l)\s*(\d)\b", low)
+            return [("floor_stock_check", {"level": int(lv.group(1)) if lv else 0 if re.search(r"\bground\b", low) else None})]
+        m = (re.match(r"^(?:please\s+)?(?:investigate|trace)\s+(?:where\s+)?(?:the\s+|box\s+|carton\s+)*(.+?)"
+                      r"(?:\s+went|\s+from the gate|\s+journey)?\s*\??$", low)
+             or re.match(r"^where did\s+(?:the\s+|box\s+|carton\s+)*(.+?)\s+go\s*\??$", low))
+        if m:
+            return [("investigate_lost_box", {"item": code.group(1) if code else t[m.start(1):m.end(1)].strip()})]
         # ---- writes: notify a role (preview only; the person confirms)
         m = re.search(r"^(?:please )?(?:notify|tell|message|ping|text|let)\s+(?:the\s+)?(.+?)(?:\s+know)?(?:\s+that|\s*:|\s*,|\s+to\s+|\s+about\s+)\s*(.+)$", low)
         if m and R.resolve_role(m.group(1)):
