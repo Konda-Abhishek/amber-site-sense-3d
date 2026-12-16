@@ -29,6 +29,15 @@ function setMode(m0) {
   if (mode === "map" && !mMap.data) mMap.load();
 }
 
+// Upload a photo or video and get what it shows (codes, names, shelf markers). Nothing is recorded.
+async function readFile(file) {
+  const fd = new FormData(); fd.append("file", file, file.name);
+  let r; try { r = await fetch("/api/check/read", { method: "POST", body: fd }); } catch (e) { throw new Error("No answer from the server. Check the connection and try again."); }
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(typeof d.detail === "string" ? d.detail : "The file could not be read.");
+  return d;
+}
+
 async function decodeFrom(source, w, h) {
   if (detector) {
     try { const r = await detector.detect(source); return r.map((x) => x.rawValue); } catch (e) { /* fall through */ }
@@ -158,7 +167,14 @@ function showCodes() { $("#rc-codes").innerHTML = [...seen.entries()].map(([c, o
 $("#rc-live").onclick = () => { seen.clear(); clipFile = null; liveCountStart = Date.now(); showCodes(); if (!stream) startCam(); };
 $("#rc-file").onchange = async (ev) => {
   const f = ev.target.files[0]; if (!f) return;
-  clipFile = f; seen.clear(); showCodes();
+  seen.clear(); showCodes();
+  if (!f.type.startsWith("video/")) { // a photo can show several boxes: the site server reads them all
+    clipFile = null; $("#rc-progress").textContent = `reading ${f.name}…`;
+    try { (await readFile(f)).items.filter((x) => x.kind !== "equipment").forEach((x) => seen.set(`KYC1:${x.id}`, 0)); showCodes(); $("#rc-progress").textContent = `${seen.size} boxes read from ${f.name}`; }
+    catch (e) { $("#rc-progress").textContent = e.message; }
+    ev.target.value = ""; return;
+  }
+  clipFile = f;
   const v = document.createElement("video"); v.muted = true; v.playsInline = true; v.src = URL.createObjectURL(f);
   await new Promise((r) => (v.onloadedmetadata = r));
   for (let t = 0; t < v.duration; t += 0.25) {
@@ -194,7 +210,7 @@ $("#eq-go").onclick = async () => {
   const fd = new FormData(); fd.append("key", $("#eq-key").value); fd.append("actor", who());
   if ($("#eq-photo").files[0]) fd.append("photo", $("#eq-photo").files[0]);
   $("#eq-out").innerHTML = '<span class="muted">reading nameplate…</span>';
-  const e = await api("/api/equipment/verify", { method: "POST", body: fd }); $("#eq-out").innerHTML = envHtml(e); speak(e.answer);
+  const e = await api("/api/equipment/verify", { method: "POST", body: fd }); $("#eq-out").innerHTML = envHtml(e) + `<details class="wa-more"><summary>Show JSON</summary><pre class="wa-pre" tabindex="0">${esc(JSON.stringify(e, null, 2))}</pre></details>`; speak(e.answer);
 };
 $("#eq-room-go").onclick = async () => {
   const e = await api("/api/equipment/room_check", { json: { key: $("#eq-key").value, room: $("#eq-room").value, actor: who() } });

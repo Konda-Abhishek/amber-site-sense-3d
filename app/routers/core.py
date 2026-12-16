@@ -45,6 +45,7 @@ class PlaceIn(BaseModel):
     label: str | None = None       # shelf QR label, KYS1:L2-B1
     typed: bool = False            # the box code was typed, not scanned
     actor: str = "RCV-01"
+    text: bool = False             # `shelf` was read from its printed name in a photo
     save: bool = False             # False only answers; True records the place
 
 
@@ -60,9 +61,54 @@ def place_check(body: PlaceIn) -> dict:
     """'Where am I?': is this box on the right shelf? With save=true its place is recorded."""
     from app.services import scanlocate, whereami
 
-    e = whereami.check(body.code[:40], body.shelf, body.marker_id, body.label, body.typed, body.actor, body.save)
+    e = whereami.check(body.code[:40], body.shelf, body.marker_id, body.label, body.typed, body.actor, body.save,
+                       text=body.text)
     if body.save and e.data.get("saved"):
         scanlocate.announce(f"KYC1:{e.data['code']}", body.actor, "placed")  # open dashboards follow along
+    return _dump(e)
+
+
+# ---- photo / video upload (phone) -------------------------------------------------------------------------
+@router.get("/check/places")
+def check_places() -> dict:
+    from app.services import photocheck
+
+    return {"places": photocheck.places()}
+
+
+@router.post("/check/read")
+def check_read(file: UploadFile = File(...)) -> dict:
+    """What an uploaded photo or video shows: box / equipment codes or names, and shelf or room markers. Saves nothing."""
+    from app.services import photocheck
+
+    try:
+        return photocheck.read(file.file.read(photocheck.MAX_VIDEO + 1), file.filename or "", file.content_type or "")
+    except photocheck.BadFile as e:
+        raise HTTPException(422, str(e)) from e
+
+
+class CheckIn(BaseModel):
+    read_id: str = ""                  # from /check/read
+    item: str                          # one of its items, or a code the person typed
+    place: str | None = None           # shelf or room id
+    marker_id: int | None = None       # marker the phone (or an earlier upload) read at that place
+    label: bool = False                # the place came from a shelf QR label
+    text: bool = False                 # the place came from the shelf's printed name
+    actor: str = "RCV-01"
+    place_confirmed: bool = False      # the person chose between a marker in the photo and their own pick
+    taken_at: str | None = None
+    save: bool = False                 # False only answers; True records the place
+
+
+@router.post("/check/result")
+def check_result(body: CheckIn) -> dict:
+    """Accepted, not accepted or needs checking, with both challans. With save=true the place is recorded."""
+    from app.services import photocheck, scanlocate
+
+    e = photocheck.result(body.read_id, body.item[:40], body.place, body.save, body.taken_at, body.place_confirmed,
+                          body.marker_id, body.label, body.text, body.actor)
+    if e.data.get("saved") and e.data["kind"] == "box":
+        scanlocate.announce(f"KYC1:{e.data['code']}", body.actor, "placed")
     return _dump(e)
 
 

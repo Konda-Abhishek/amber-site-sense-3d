@@ -10,6 +10,7 @@ import logging
 import os
 import re
 import time
+from functools import lru_cache
 from typing import Any
 
 import cv2
@@ -30,7 +31,52 @@ def _parse(text: str) -> dict[str, Any]:
             "confidence": float(d.get("confidence") or 0.0)}
 
 
-def _gemini(jpg: bytes) -> dict[str, Any] | None:
+@lru_cache(maxsize=1)
+def _rapid():
+    from rapidocr_onnxruntime import RapidOCR
+
+    return RapidOCR()
+
+
+def read_lines(img: np.ndarray) -> list[tuple[list, str, float]]:
+    """(corners, text, confidence) of every printed line, read on this machine only. [] when no reader is installed."""
+    try:
+        res, _ = _rapid()(img)
+    except ImportError:
+        return []
+    return [(r[0], str(r[1]).strip(), float(r[2])) for r in (res or [])]
+
+
+TEXT_PROMPT = ("Transcribe all text printed on the label or nameplate in this photo. Return ONLY JSON: "
+               '{"lines": [str], "confidence": number 0-1}. Copy characters exactly as printed, one entry per line of '
+               "text. Leave out anything you cannot read. Never guess.")
+
+
+def read_text(img: np.ndarray) -> tuple[list[tuple[str, float]], str]:
+    """Every printed line as (text, confidence), and the reader used. Same readers and order as `read`."""
+    ok, buf = cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, 90])
+    for fn in (_gemini, _claude):
+        try:
+            r = fn(buf.tobytes() if ok else b"", TEXT_PROMPT)
+            if r:
+                d = r["json"]
+                c = max(0.0, min(1.0, float(d.get("confidence") or 0.0)))
+                return [(str(x).strip(), c) for x in d.get("lines") or [] if str(x).strip()], r["model_used"]
+        except Exception as e:  # noqa: BLE001
+            log.warning("VLM text read failed (%s); falling back", e)
+    try:
+        res, _ = _rapid()(img)
+    except ImportError:
+        return [], "none"
+    return [(r[1].strip(), float(r[2])) for r in (res or [])], "rapidocr(onnx)"  # reading order: top to bottom
+
+
+def _json(text: str) -> dict[str, Any]:
+    m = re.search(r"\{.*\}", text, re.S)
+    return json.loads(m.group(0)) if m else {}
+
+
+def _gemini(jpg: bytes, prompt: str = PROMPT) -> dict[str, Any] | None:
     key = os.getenv("GEMINI_API_KEY")
     if not key:
         return None
@@ -40,12 +86,12 @@ def _gemini(jpg: bytes) -> dict[str, Any] | None:
     client = genai.Client(api_key=key)
     r = client.models.generate_content(
         model=os.getenv("GEMINI_MODEL", "gemini-2.5-flash"),
-        contents=[types.Part.from_bytes(data=jpg, mime_type="image/jpeg"), PROMPT],
+        contents=[types.Part.from_bytes(data=jpg, mime_type="image/jpeg"), prompt],
         config=types.GenerateContentConfig(response_mime_type="application/json", temperature=0))
-    return {**_parse(r.text or "{}"), "model_used": os.getenv("GEMINI_MODEL", "gemini-2.5-flash")}
+    return {**_parse(r.text or "{}"), "json": _json(r.text or "{}"), "model_used": os.getenv("GEMINI_MODEL", "gemini-2.5-flash")}
 
 
-def _claude(jpg: bytes) -> dict[str, Any] | None:
+def _claude(jpg: bytes, prompt: str = PROMPT) -> dict[str, Any] | None:
     key = os.getenv("ANTHROPIC_API_KEY")
     if not key:
         return None
@@ -56,8 +102,9 @@ def _claude(jpg: bytes) -> dict[str, Any] | None:
     r = c.messages.create(model=model, max_tokens=300, messages=[{"role": "user", "content": [
         {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg",
                                      "data": base64.b64encode(jpg).decode()}},
-        {"type": "text", "text": PROMPT}]}])
-    return {**_parse("".join(b.text for b in r.content if b.type == "text")), "model_used": model}
+        {"type": "text", "text": prompt}]}])
+    text = "".join(b.text for b in r.content if b.type == "text")
+    return {**_parse(text), "json": _json(text), "model_used": model}
 
 
 def _offline(img: np.ndarray) -> dict[str, Any]:

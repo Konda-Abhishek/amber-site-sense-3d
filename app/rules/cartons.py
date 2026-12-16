@@ -20,6 +20,7 @@ from app.settings import S
 from app.vision import crops, live_positions
 
 log = logging.getLogger("cartons")
+TEXT_FACTOR = 0.85  # a shelf known from its printed name is less sure than one known from its marker
 FLOOR_KINDS = {"hoist", "floor_entrance", "aisle", "room"}
 
 
@@ -37,6 +38,7 @@ class CartonObservation:
     bbox: list[float] | None = None
     track_id: int | None = None
     level: int | None = None         # phone/glasses may pass a level (e.g. from a scanned shelf marker)
+    shelf_by: str = "aruco"          # aruco | text: how the camera knew the shelf
     cam_kind: str | None = None      # feeds with no Camera row (Shared Perception phones) say what they are
 
 
@@ -98,6 +100,11 @@ def _handle(obs: CartonObservation) -> Envelope:
             shelf_level = sh.level if sh else None
         level = shelf_level if shelf_level is not None else level
     q = read_quality(obs.resting, obs.read_count, kind, obs.source)
+    by_text = bool(obs.shelf_id) and obs.shelf_by == "text"
+    read_q = q
+    if by_text:
+        q = round(q * TEXT_FACTOR, 3)
+    readers = ["wechat_qrcode", "rapidocr(onnx)" if by_text else "aruco"]
     cam_src: dict[str, Any] = {"type": "camera_frame", "id": obs.camera_id, "timestamp": clock.iso(now)}
     if obs.snapshot_path:
         cam_src["snapshot_url"] = crops.url(obs.snapshot_path)
@@ -136,6 +143,8 @@ def _handle(obs: CartonObservation) -> Envelope:
     data: dict[str, Any] = {"carton": c.label_code, "item": c.item_name, "dest_level": c.dest_level,
                             "dest_shelf": c.dest_shelf_id, "seen_level": level, "seen_shelf": obs.shelf_id,
                             "camera_id": obs.camera_id, "direction": obs.direction, "status": c.status}
+    if obs.shelf_id and obs.source != "map":
+        data["shelf_by"] = obs.shelf_by
 
     # ---- wrong floor -------------------------------------------------------------------------
     if kind in FLOOR_KINDS and level is not None and level != c.dest_level and obs.direction != "out":
@@ -164,7 +173,8 @@ def _handle(obs: CartonObservation) -> Envelope:
         if c.dest_shelf_id and obs.shelf_id != c.dest_shelf_id:
             msg = f"{item} is resting on {obs.shelf_id}. It belongs on {c.dest_shelf_id}. Move it."
             e = env("ok", msg, data={**data, "rule": "wrong_shelf"}, confidence=q, sources=base_sources,
-                    factors={"read_quality": q, "reads": obs.read_count}, started=t0, models=["wechat_qrcode", "aruco"])
+                    factors={"read_quality": read_q, "reads": obs.read_count} | ({"shelf_text": TEXT_FACTOR} if by_text else {}),
+                    started=t0, models=readers)
             with write_lock, session() as s:
                 cc = s.get(Carton, c.id)
                 was = cc.status
@@ -192,7 +202,8 @@ def _handle(obs: CartonObservation) -> Envelope:
                 log.info("PUT-AWAY %s on %s (resolved %s)", c.label_code, obs.shelf_id, resolved)
             return env("ok", f"{item} stored on {obs.shelf_id} (correct shelf).",
                        data={**data, "rule": "put_away_confirmed", "status": "stored", "auto_resolved": resolved},
-                       confidence=q, sources=base_sources, started=t0, models=["wechat_qrcode", "aruco"])
+                       confidence=q, sources=base_sources, started=t0, models=readers,
+                       factors={"read_quality": read_q} | ({"shelf_text": TEXT_FACTOR} if by_text else {}))
 
     if kind in FLOOR_KINDS and level == c.dest_level and obs.direction != "out":
         alerts.auto_resolve_carton(c.id, ("wrong_floor", "carton_not_arrived"),

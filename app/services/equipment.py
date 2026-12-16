@@ -157,7 +157,17 @@ def _room_check(key: str, room_id_or_code: str, source: dict[str, Any] | None) -
 def verify_photo(img: np.ndarray, key: str | None, photo_path: str | None, actor: str = "phone") -> Envelope:
     from app.vision import nameplate
 
+    from app.services import photocheck
+
+    t0 = time.perf_counter()
+    unit, how = photocheck.unit_in(img)
     r = nameplate.read(img)
+    if unit and not r.get("serial"):  # a QR label or just the name: we know the unit, but there is no serial to verify
+        return env("needs_human", f"{how} read: {unit.description}. Its serial number is not in this photo.", confidence=0.5,
+                   sources=sources(unit), human_action="Upload the nameplate with the serial number, or type the serial.", started=t0,
+                   data={"equipment": unit.id, "tag": unit.tag, "expected_serial": unit.expected_serial,
+                         "install_room": unit.install_room_id}, models=[r.get("model_used", "ocr")])
+    key = unit.label_code if unit else key
     return verify_serial(key or r.get("serial") or "", r.get("serial") or None, r.get("model") or None,
                          float(r.get("confidence") or 0.0), photo_path, models=[r.get("model_used", "ocr")], actor=actor)
 

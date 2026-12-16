@@ -25,7 +25,7 @@ from app.models import Carton, Room, Shelf
 from app.rules import cartons as carton_rules
 from app.rules import vehicles as vehicle_rules
 from app.settings import S
-from app.vision import annotate, anpr, crops, detector as det_mod, linecross, markers, qr, live_positions
+from app.vision import annotate, anpr, crops, detector as det_mod, linecross, live_positions, markers, qr, shelftext
 
 log = logging.getLogger("pipeline")
 
@@ -45,6 +45,9 @@ class TrackState:
     last_emit_key: tuple[Any, ...] | None = None
     shelf_id: str | None = None
     resting: bool = False
+    shelf_by: str = "aruco"          # aruco | text (the printed shelf name, when no marker is in view)
+    text_reads: list[tuple[float, str, float, float]] = field(default_factory=list)  # (t, shelf, box cx, box cy)
+    text_try_t: float = -1e9
 
 
 @dataclass
@@ -100,6 +103,8 @@ class CameraPipeline:
         with session() as s:
             self.shelf_by_marker = {sh.marker_id: sh.id for sh in s.exec(select(Shelf)).all()}
             self.room_by_marker = {r.marker_id: r.id for r in s.exec(select(Room)).all()}
+        self.shelf_ids = {x for x in self.shelf_by_marker.values()}
+        self.text_t = -1e9
         self.models = ["wechat_qrcode", "aruco"]
         if self.kind == "aisle":
             self.models.append(self.detector.name)
@@ -230,7 +235,7 @@ class CameraPipeline:
             ts.resting = bool(old) and max(np.hypot(x[1] - cx, x[2] - cy) for x in ts.history
                                            if t - x[0] <= rest_s + 0.01) < float(S("cartons.rest_move_frac", 0.04)) * w
             sm = markers.shelf_for_box(d.bbox, mk)
-            ts.shelf_id = self.shelf_by_marker.get(sm.id) if sm else None
+            self._shelf_from_marker(ts, sm)
             # QR on the padded crop until bound (and re-check every 10th frame to catch ID switches)
             if ts.code is None or self.frame_i % 10 == 0:
                 self.qr_attempts += 1
@@ -271,7 +276,7 @@ class CameraPipeline:
                 ts.resting = bool(old) and max(np.hypot(x[1] - cx, x[2] - cy) for x in ts.history) < \
                     float(S("cartons.rest_move_frac", 0.04)) * w
                 sm = markers.shelf_for_box(d.bbox, mk)
-                ts.shelf_id = self.shelf_by_marker.get(sm.id) if sm else None
+                self._shelf_from_marker(ts, sm)
                 ts.reads.append(self._pseudo_codes.get(i2, ""))
                 self._maybe_bind(ts)
             self._pseudo_codes.clear()
@@ -279,6 +284,7 @@ class CameraPipeline:
             for tid, ts in self.tracks.items():
                 if tid >= 100000 and t - ts.last_seen_t < 1.0:
                     seen_ids.add(tid)  # pseudo-boxes are refreshed every 4th frame
+        self._shelf_from_text(frame, seen_ids, t)
         # emit sightings / unidentified
         for tid in list(self.tracks):
             ts = self.tracks[tid]
@@ -297,7 +303,7 @@ class CameraPipeline:
                 ok = c is not None and ts.shelf_id is not None and c.dest_shelf_id == ts.shelf_id
                 bad = c is not None and ts.shelf_id is not None and c.dest_shelf_id != ts.shelf_id
                 color = annotate.GREEN if ok else annotate.RED if bad else annotate.GREY
-                label = f"{ts.code.split(':')[1]} {ts.shelf_id or '?'}{' rest' if ts.resting else ''}"
+                label = f"{ts.code.split(':')[1]} {ts.shelf_id or '?'}{' (text)' if ts.shelf_id and ts.shelf_by == 'text' else ''}{' rest' if ts.resting else ''}"
             else:
                 if ts.resting:
                     ts.resting_tries += 1
@@ -313,6 +319,42 @@ class CameraPipeline:
             self.last_count_t = t
             ev += self._count_check(t)
         return ev
+
+    def _shelf_from_marker(self, ts: TrackState, m: markers.Marker | None) -> None:
+        """A marker below the box always wins. Without one, a shelf read as text stays until `_shelf_from_text` says."""
+        sid = self.shelf_by_marker.get(m.id) if m else None
+        if sid:
+            ts.shelf_id, ts.shelf_by, ts.text_reads = sid, "aruco", []
+        elif ts.shelf_by == "aruco":
+            ts.shelf_id = None
+
+    def _shelf_from_text(self, frame: np.ndarray, seen_ids: set[int], t: float) -> None:
+        """Boxes with a known code but no marker below them: read the printed shelf name instead. One box per second at
+        most (text is slow), and the same name must be read twice before it counts."""
+        w = frame.shape[1]
+        todo = []
+        for tid in seen_ids:
+            ts = self.tracks[tid]
+            if ts.shelf_id and ts.shelf_by == "aruco":
+                continue
+            cx, cy = (ts.bbox[0] + ts.bbox[2]) / 2, (ts.bbox[1] + ts.bbox[3]) / 2
+            # a box that moved is somewhere else: what was read below it no longer counts
+            ts.text_reads = [r for r in ts.text_reads if t - r[0] <= 8 and np.hypot(r[2] - cx, r[3] - cy) < 0.06 * w][-3:]
+            if ts.code:
+                todo.append(ts)
+        if todo and t - self.text_t >= 1.0:
+            ts = min(todo, key=lambda x: x.text_try_t)
+            self.text_t = ts.text_try_t = t
+            qrs = qr.decode(frame, qr.CARTON_RE)
+            if any(r.text == ts.code for r in qrs):
+                blocked = [shelftext.label_zone(r.bbox) for r in qrs]
+                blocked += [o.bbox for i, o in self.tracks.items() if i in seen_ids and o is not ts and i < 100000]
+                sid = shelftext.below(frame, ts.bbox, blocked, self.shelf_ids, self.level)
+                if sid:
+                    ts.text_reads.append((t, sid, (ts.bbox[0] + ts.bbox[2]) / 2, (ts.bbox[1] + ts.bbox[3]) / 2))
+        for ts in todo:
+            last = [r[1] for r in ts.text_reads[-2:]]
+            ts.shelf_id, ts.shelf_by = (last[0], "text") if len(last) == 2 and last[0] == last[1] else (None, "aruco")
 
     def _maybe_bind(self, ts: TrackState) -> None:
         need = int(S("cartons.bind_reads", 2))
@@ -337,6 +379,7 @@ class CameraPipeline:
         snap = crops.save_crop(frame, ts.bbox, f"carton_{ts.code.split(':')[1]}")
         obs = carton_rules.CartonObservation(code=ts.code, camera_id=self.id, shelf_id=ts.shelf_id, direction=None,
                                              resting=ts.resting, read_count=len(ts.reads), snapshot_path=snap,
+                                             shelf_by=ts.shelf_by,
                                              video_offset_s=round(t, 2), bbox=[round(v, 1) for v in ts.bbox],
                                              track_id=ts.track_id, **self._feed_ctx())
         e = carton_rules.handle(obs)

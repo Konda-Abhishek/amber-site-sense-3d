@@ -78,8 +78,9 @@ def _rapid_text(crop: np.ndarray) -> tuple[str, float]:
     res, _ = _rapid(crop, use_det=False, use_cls=False, use_rec=True)
     if not res:
         return "", 0.0
-    txt = normalise("".join(str(r[0]) for r in res))
-    conf = float(np.mean([float(r[1]) for r in res]))
+    # rapidocr 1.2 answers [box, text, score], later versions [text, score]
+    txt = normalise("".join(str(r[-2]) for r in res))
+    conf = float(np.mean([float(r[-1]) for r in res]))
     return txt, conf
 
 

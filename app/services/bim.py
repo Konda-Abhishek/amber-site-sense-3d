@@ -364,18 +364,20 @@ def pins() -> list[dict[str, Any]]:
     from sqlmodel import select
 
     from app.db import session
-    from app.models import Carton
+    from app.models import Carton, Sighting
 
     m = model()
     extra = _shelves_3d_only(m)
     covers = {c["id"]: c["covers"] for c in m["cameras"]}
     with session() as s:
-        boxes = {c.label_code.split(":")[-1]: (c.last_seen_shelf_id, c.dest_shelf_id, c.last_seen_camera_id)
+        latest = dict(s.exec(select(Sighting.carton_id, Sighting.shelf_id).order_by(Sighting.id)).all())
+        boxes = {c.label_code.split(":")[-1]: (c.last_seen_shelf_id, c.dest_shelf_id, latest.get(c.id), c.last_seen_camera_id)
                  for c in s.exec(select(Carton)).all()}
     out = []
     for p in sitemap.item_pins():
-        seen, dest, cam = boxes.get(p["id"], (None, None, None))
-        if p.get("seen") and not p.get("place") and seen in extra:
+        seen, dest, sight, cam = boxes.get(p["id"], (None, None, None, None))
+        # a camera that read the shelf knows more than where the camera itself hangs
+        if p.get("seen") and seen in extra and (not p.get("place") or sight == seen):
             p = {**p, "place": seen, "place_name": dsp.place(seen), "accuracy": "exact", "radius": 0}
         elif p.get("seen") and not p.get("place") and not seen and covers.get(cam) in m["anchors"]:
             # seen by a camera on a floor the 2D plan does not draw (e.g. the Level 1 hoist): the area it covers
