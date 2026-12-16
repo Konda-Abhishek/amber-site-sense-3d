@@ -24,6 +24,7 @@ cartons:
   rest_move_frac: 0.04
   bind_reads: 2
   bind_ttl_s: 10
+  track_hold_s: 4          # QR-only cameras: follow a box this long after its last QR read (tracker drifts after)
   not_arrived_minutes: 2   # prod 240
   sighting_every_s: 10
   wrong_floor_unknown_gap_s: 30

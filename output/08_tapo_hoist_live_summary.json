@@ -1,0 +1,53 @@
+{
+  "video": "videos/08_tapo_hoist_live.mp4",
+  "camera": "CAM-HOIST-1",
+  "processed_frames": 200,
+  "processing_fps": 5.0,
+  "wall_s": 41.7,
+  "realtime_capacity_fps": 5.4,
+  "mean_latency_ms": 185.4,
+  "p95_latency_ms": 436.7,
+  "qr_read_rate": 0.05,
+  "cartons_read": [
+    "KYC1:DR5131"
+  ],
+  "plates": {
+    "vehicles": 0,
+    "matched": 0,
+    "needs_human": 0,
+    "unmatched": 0
+  },
+  "alerts": [
+    {
+      "id": 3,
+      "type": "wrong_floor",
+      "status": "open",
+      "message": "DR5131 (Cordless drill) is on Level 1 (Hoist landing L1 (Tapo live)). It belongs on Level 0, shelf L0-G3.",
+      "routed_to": [
+        "SUP-L1",
+        "SUP-GATE"
+      ]
+    },
+    {
+      "id": 2,
+      "type": "vehicle_not_arrived",
+      "status": "open",
+      "message": "DEL-2230 (Volt Logistics) has not arrived. Slot 13:22-14:21 at Gate 2 South has passed; no matching vehicle at any gate.",
+      "routed_to": [
+        "LEAD-LOG",
+        "RCV-01"
+      ]
+    },
+    {
+      "id": 1,
+      "type": "slot_conflict",
+      "status": "open",
+      "message": "DEL-2190 needs the crane 14:27-15:02, but it is booked for 'steel lift (sample)' 14:32-14:47.",
+      "routed_to": [
+        "SUP-GATE",
+        "LEAD-LOG"
+      ]
+    }
+  ],
+  "detector": null
+}

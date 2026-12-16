@@ -107,7 +107,7 @@ def test_finds_both_cartons_and_keeps_the_gate_conflict(demo_clips):
     assert e.status == "ok"
     codes = {c["code"]: c for c in e.data["cartons"]}
     assert set(codes) == {"KYC1:DM0401", "KYC1:DM0402"}
-    assert codes["KYC1:DM0401"]["state"] == "wrong_shelf" and codes["KYC1:DM0401"]["place"].endswith("B1")
+    assert codes["KYC1:DM0401"]["state"] == "wrong_shelf" and codes["KYC1:DM0401"]["place"].endswith("B3")
     assert codes["KYC1:DM0402"]["state"] == "on_shelf" and codes["KYC1:DM0402"]["place"].endswith("B3")
     if not codes["KYC1:DM0402"]["conflicts"]:
         pytest.skip("this seed does not mark DM0402 short at the gate; the conflict case needs the newer seed")

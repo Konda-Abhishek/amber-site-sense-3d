@@ -103,6 +103,17 @@ def verify_serial(key: str, serial: str | None, model: str | None = None, ocr_co
 
 
 def room_check(key: str, room_id_or_code: str, source: dict[str, Any] | None = None, actor: str = "camera") -> Envelope:
+    from app.vision import live_positions
+
+    ev = _room_check(key, room_id_or_code, source)
+    d, src = ev.data or {}, source or {}
+    status = "unmatched" if ev.status == "unmatched" else "staged" if d.get("match") else "wrong_room"
+    live_positions.sighting("equipment", d.get("equipment") or key, src.get("id"), d.get("seen_room"), status,
+                            src.get("offset_s"))
+    return ev
+
+
+def _room_check(key: str, room_id_or_code: str, source: dict[str, Any] | None) -> Envelope:
     t0 = time.perf_counter()
     e = find(key)
     with session() as s:

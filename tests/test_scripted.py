@@ -42,9 +42,9 @@ def test_script_outputs(site, cam_id):
         a = alerts_of("wrong_floor")
         assert len(a) == 1 and "BV2401" in a[0].message  # inbound CH0201 (right floor) and outbound BV2402: no alert
     if cam_id == "CAM-AISLE-2":
-        # forklift clip: DM0401 is set down in bay L2-B1 (belongs on L2-B2); the unlabelled stack is on L2-B3
+        # aisle clip (signs L2-B3 / L2-B4): DM0401 rests on L2-B3 (belongs on L2-B2); the unlabelled box is on L2-B3 too
         ws = alerts_of("wrong_shelf")
-        assert len(ws) == 1 and "DM0401" in ws[0].message and "L2-B1" in ws[0].message and ws[0].status != "resolved"
+        assert len(ws) == 1 and "DM0401" in ws[0].message and "L2-B3" in ws[0].message and ws[0].status != "resolved"
         assert "L2-B3" in alerts_of("unidentified_object")[0].message
         from sqlmodel import select
 

@@ -24,7 +24,7 @@ function setMode(m0) {
   // Every tab can scan with the camera; Shared Perception streams the camera itself, so it owns it.
   $("#cam-wrap").classList.toggle("hidden", mode === "share");
   if (mode === "share") stopCam();
-  if (mode !== "share" && window.shareStop) shareStop(); // one camera user at a time; leaving the tab stops sharing
+  if (mode !== "share" && window.shareLeave) shareLeave(); // one camera user at a time; leaving the tab turns the photo camera off
   if (mode === "3d") withBim((b) => b.open({}).catch(bimFail));
   if (mode === "map" && !mMap.data) mMap.load();
 }
@@ -83,6 +83,36 @@ function showScan(i) {
   b.innerHTML = `<b>${esc(i.code)}</b> · ${esc(i.answer)}`;
   if (navigator.vibrate) navigator.vibrate(i.kind === "unknown" ? [80, 60, 80] : 50);
 }
+// Rack-number OCR: the QR is decoded on the phone, but reading the printed rack sign needs the server's OCR.
+// When a box label is in view, send ONE frame (at most every 8 s per box). If a rack sign is in that frame, the server
+// compares it with the box's shelf, raises the alert and updates the 3D position. No rack in view: say nothing.
+const rackSeen = new Map();
+function rackCheck(code) {
+  const v = $("#video");
+  if (!code.startsWith("KYC1:") || !v.videoWidth || Date.now() - (rackSeen.get(code) || 0) < 8000) return;
+  rackSeen.set(code, Date.now());
+  const s = Math.min(1, 1600 / v.videoWidth), c = document.createElement("canvas");
+  c.width = Math.round(v.videoWidth * s); c.height = Math.round(v.videoHeight * s);
+  c.getContext("2d").drawImage(v, 0, 0, c.width, c.height);  // grab the frame now, upload after
+  c.toBlob(async (blob) => {
+    if (!blob) return;
+    const fd = new FormData();
+    fd.append("photo", blob, "frame.jpg"); fd.append("kind", "aisle"); fd.append("level", "0"); fd.append("actor", who());
+    try {
+      const r = await fetch("/api/shared/snap", { method: "POST", body: fd });
+      const j = await r.json();
+      if (!r.ok || !(j.racks || []).length) return;
+      const b = $("#scan-last"); if (!b) return;
+      const bad = j.needs_human;
+      b.className = `result ${bad ? "needs_human" : "ok"}`;
+      b.innerHTML = `<b>${esc(code)}</b> · rack ${esc(j.racks.map((x) => x.code + (x.known ? "" : " (not a site rack)")).join(", "))}` +
+        (j.items || []).map((i) => `<div style="margin-top:4px">${esc(i.answer)}${i.needs_human ? ` <b>${esc(i.human_action || "")}</b>` : ""}</div>`).join("") +
+        (j.image ? `<img src="${j.image}" alt="scanned frame with detections" style="width:100%;border-radius:10px;margin-top:6px">` : "");
+      if (navigator.vibrate) navigator.vibrate(bad ? [80, 60, 80] : 50);
+      if (mode === "3d" && bad) { const it = (j.items || []).find((i) => i.code); if (it) open3d({ items: [code.slice(5)] }); }  // show it where it really is
+    } catch (e) { /* offline or busy: the QR result above still stands */ }
+  }, "image/jpeg", 0.85);
+}
 // What a decoded code does depends on the tab; every code is also announced so the laptop dashboard follows along.
 async function tick() {
   const v = $("#video"); if (!v.videoWidth) return;
@@ -96,16 +126,15 @@ async function tick() {
     if (code === lastCode && Date.now() - lastAt < (mode === "ask" ? 15000 : 4000)) continue; // Ask: don't re-ask while the label stays in view
     lastCode = code; lastAt = Date.now();
     const info = await announce(code);
+    if (mode === "map" || mode === "3d") rackCheck(code); // "where" has its own shelf check (whereami.js)
     if (mode === "damage") { if (code.startsWith("KYC1:")) $("#dm-code").value = code.slice(5); continue; }
     if (mode === "equip") { if (code.startsWith("KYE1:")) $("#eq-key").value = code; continue; }
-    if (mode === "map") {
+    if (mode === "map" || mode === "3d") {
       if (!info || info.kind === "unknown") continue;
-      if (info.kind === "place") setHereFrom(code); else if (info.pin_id) mMap.load(info.level ?? mMap.level, { pins: [info.pin_id] });
-      continue;
-    }
-    if (mode === "3d") {
-      if (!info || info.kind === "unknown") continue;
-      if (info.kind === "place") { withBim((b) => { if (info.on_plan !== false) b.from = info.place; b.open({ level: info.level }).catch(bimFail); }); }
+      const three = mode === "3d" || !info.has_map; // the 2D plan covers only a few levels; everything else is in 3D
+      if (!three) { if (info.kind === "place") setHereFrom(code); else if (info.pin_id) mMap.load(info.level ?? mMap.level, { pins: [info.pin_id] }); continue; }
+      if (mode === "map") showScan({ ...info, answer: `${info.answer} No 2D plan for level ${info.level} yet, so this is the 3D view.` });
+      if (info.kind === "place") withBim((b) => { if (info.has_map) b.from = info.place; setMode("3d"); b.open({ level: info.level }).catch(bimFail); });
       else if (info.pin_id) open3d({ items: [info.pin_id] });
       continue;
     }
@@ -120,6 +149,13 @@ async function tick() {
     }
   }
 }
+
+// Equipment and room pickers follow the dataset (not a fixed list)
+api("/api/shared/demo_codes").then((d) => {
+  const eq = d.groups.equipment, rooms = d.groups.rooms;
+  if (eq.length) $("#eq-key").innerHTML = eq.map((e) => `<option value="${esc(e.code)}">${esc(e.title)}</option>`).join("");
+  if (rooms.length) $("#eq-room").innerHTML = rooms.map((r) => `<option value="${esc(r.code.slice(5))}">${esc(r.title)}</option>`).join("");
+}).catch(() => { /* keep the built-in options */ });
 
 // ---- receive ----
 (async () => {

@@ -17,7 +17,7 @@ from app.db import session, write_lock
 from app.envelope import Envelope, env
 from app.models import Camera, Carton, Shelf, Sighting, UnknownCode
 from app.settings import S
-from app.vision import crops
+from app.vision import crops, live_positions
 
 log = logging.getLogger("cartons")
 TEXT_FACTOR = 0.85  # a shelf known from its printed name is less sure than one known from its marker
@@ -64,6 +64,22 @@ def carton_sources(c: Carton) -> list[dict[str, Any]]:
 
 
 def handle(obs: CartonObservation) -> Envelope:
+    e = _handle(obs)
+    d = e.data or {}
+    item = obs.code.split(":")[-1]
+    if e.status == "unmatched":
+        status = "unmatched"
+    else:
+        status = {"wrong_floor": "misplaced", "wrong_shelf": "misplaced"}.get(d.get("rule"), d.get("status"))
+        if obs.resting and obs.shelf_id:
+            live_positions.settle(item)  # it has a shelf now: the rack slot is its position
+    level = d.get("seen_level")
+    live_positions.sighting("carton", item, obs.camera_id,
+                            obs.shelf_id or (f"L{level}" if level is not None else None), status, obs.video_offset_s)
+    return e
+
+
+def _handle(obs: CartonObservation) -> Envelope:
     t0 = time.perf_counter()
     now = clock.now()
     with session() as s:

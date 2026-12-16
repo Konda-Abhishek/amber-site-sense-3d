@@ -50,7 +50,7 @@ from app.db import session, write_lock
 from app.envelope import Envelope, env
 from app.models import Alert, Carton, Delivery, DeliveryBooking, Shelf
 from app.settings import ROOT
-from app.vision import crops
+from app.vision import crops, live_positions
 
 log = logging.getLogger("scripted")
 
@@ -159,10 +159,13 @@ class ScriptedPipeline:
         self.pov_codes: dict[str, float] = {}
         self.tracks: dict[str, dict[str, Any]] = {tr["id"]: tr for tr in self.script.get("tracks", [])}
         self.track_state: dict[str, dict[str, str]] = {}
+        self.live: dict[str, dict[str, Any]] = {}  # track id -> what it is on the 3D floor, while it is not on a shelf
         self.osd_time = None  # clip playback: the camera clock at that moment instead of "now"
 
     def start(self) -> dict[str, Any]:
         spec = {**self.script.get("reset", {}), "camera": self.id}
+        live_positions.clear(self.id)
+        self.live.clear()
         return reset(spec)
 
     # ---- per frame
@@ -177,6 +180,10 @@ class ScriptedPipeline:
             except Exception as e:  # noqa: BLE001
                 log.exception("[%s] scripted event failed: %s", self.id, ev)
                 out.append({"kind": "error", "t": t, "event": ev, "error": str(e)})
+        for tid, info in self.live.items():  # every frame: tracked boxes move across the 3D floor
+            b = track_box(self.tracks[tid], t)
+            if b:
+                live_positions.track(self.cam, box=b, offset_s=t, **info)
         vis = self._draw(frame.copy(), t)
         self.latency_ms.append((time.perf_counter() - t0) * 1000)
         self.results += out
@@ -198,11 +205,28 @@ class ScriptedPipeline:
         bb = [box[0] * w, box[1] * h, box[2] * w, box[3] * h]
         return crops.save_crop(frame, bb, prefix), bb
 
+    def _locate(self, ev: dict[str, Any], t: float) -> None:
+        """Start (or stop) projecting the box behind a carton / unidentified event onto the 3D floor. Runs before
+        the rules, so the position is already there when their sighting event makes the dashboard refetch."""
+        tid = ev.get("track")
+        unlabelled = ev["type"] == "unidentified"
+        shelf = ev.get("shelf_id")
+        id_ = f"unlabelled:{self.id}:{tid or shelf}" if unlabelled else ev["code"].split(":")[-1]
+        if not unlabelled and ev.get("resting") and shelf:
+            self.live.pop(tid, None)
+            live_positions.settle(id_)
+            return
+        info = {"id_": id_, "place": shelf, "unlabelled": unlabelled}
+        if live_positions.track(self.cam, box=ev.get("box"), offset_s=t, **info) and tid in self.tracks:
+            self.live[tid] = info
+
     def _fire(self, ev: dict[str, Any], frame: np.ndarray, t: float) -> dict[str, Any]:
         tid = ev.get("track")
         if tid and not ev.get("box") and tid in self.tracks:
             ev = {**ev, "box": track_box(self.tracks[tid], t)}
         typ = ev["type"]
+        if typ in ("carton", "unidentified"):
+            self._locate(ev, t)
         e: Envelope | None = None
         if typ == "vehicle":
             from app.rules.vehicles import VehicleObservation, handle_observation
@@ -240,6 +264,7 @@ class ScriptedPipeline:
             alerts.raise_alert("unidentified_object", msg, envelope=e, camera_id=self.id, snapshot_path=snap,
                                dedup_key=f"unidentified:{self.id}:{shelf}:{time.time():.0f}",
                                zone_ids=[routing.zone_for_level(sh.level if sh else self.cam.get("level"))])
+            live_positions.sighting("unidentified", None, self.id, shelf, e.status, t)
             text = ev.get("label") or f"unlabelled box · {shelf}"
         elif typ == "pod":
             from app.services import deliveries

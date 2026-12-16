@@ -45,11 +45,11 @@ def test_items_and_route_to_a_box(site):
     play("CAM-AISLE-2")
     its = {i["id"]: i for i in bim.items()}
     bf = its["BF1201"]
-    assert bf["pos"] and bf["accuracy"] == "exact" and bf["place"] == "L2-B1"
+    assert bf["pos"] and bf["accuracy"] == "exact" and bf["place"] == "L2-B3"
     assert abs(bf["pos"]["y"] - 2 * bim.FLOOR_H) < 4.5  # on the Level 2 rack
     r = bim.route3d("BF1201")
     assert r["steps"][0] == "You are at Gate 1 (North)."
-    assert any("hoist to Level 2" in s for s in r["steps"]) and "Shelf B1" in r["steps"][-1]
+    assert any("hoist to Level 2" in s for s in r["steps"]) and "Shelf B3" in r["steps"][-1]
     ys = [p[1] for p in r["points"]]
     assert ys[0] < 1 and max(ys) > 2 * bim.FLOOR_H - 0.5  # starts on the ground, rides the hoist up
     # unseen items route to where they should be
@@ -98,7 +98,8 @@ def test_bigger_rooms_fit_every_shelf_and_prop(site):
 
 
 def test_stock_is_where_it_was_scanned(site):
-    its = [i for i in bim.items() if i["should_be_place"] in NEW_SHELVES]
+    # BV2402 also belongs on a new shelf (L2-B4), but it is on today's truck, not stock already put away
+    its = [i for i in bim.items() if i["should_be_place"] in NEW_SHELVES and i["id"] != "BV2402"]
     assert len(its) == 144 and all(i["accuracy"] == "exact" and i["spread"] == 0 for i in its)
     assert len({tuple(i["pos"].values()) for i in its}) == 144  # no two boxes in the same slot
     racks = {r["id"]: r for r in bim.model()["racks"]}

@@ -86,9 +86,9 @@
   ],
   "cartons": [
     {"label": "BV2401", "delivery_id": "DEL-2211", "po": "PO-1077", "line": 1, "qty": 12, "dest_facility": "FAC-L2", "dest_level": 2, "dest_shelf": "L2-B2"},
-    {"label": "BV2402", "delivery_id": "DEL-2211", "po": "PO-1077", "line": 1, "qty": 12, "dest_facility": "FAC-L2", "dest_level": 2, "dest_shelf": "L2-B2"},
-    {"label": "BF1201", "delivery_id": "DEL-2211", "po": "PO-1077", "line": 2, "qty": 12, "dest_facility": "FAC-L2", "dest_level": 2, "dest_shelf": "L2-B1"},
-    {"label": "YS0601", "delivery_id": "DEL-2211", "po": "PO-1077", "line": 3, "qty": 6,  "dest_facility": "FAC-L2", "dest_level": 2, "dest_shelf": "L2-B1"},
+    {"label": "BV2402", "delivery_id": "DEL-2211", "po": "PO-1077", "line": 1, "qty": 12, "dest_facility": "FAC-L2", "dest_level": 2, "dest_shelf": "L2-B4"},
+    {"label": "BF1201", "delivery_id": "DEL-2211", "po": "PO-1077", "line": 2, "qty": 12, "dest_facility": "FAC-L2", "dest_level": 2, "dest_shelf": "L2-B3"},
+    {"label": "YS0601", "delivery_id": "DEL-2211", "po": "PO-1077", "line": 3, "qty": 6,  "dest_facility": "FAC-L2", "dest_level": 2, "dest_shelf": "L2-B3"},
     {"label": "DM0401", "delivery_id": "DEL-2211", "po": "PO-1077", "line": 4, "qty": 2,  "dest_facility": "FAC-L2", "dest_level": 2, "dest_shelf": "L2-B2"},
     {"label": "DM0402", "delivery_id": "DEL-2211", "po": "PO-1077", "line": 4, "qty": 2,  "dest_facility": "FAC-L2", "dest_level": 2, "dest_shelf": "L2-B3"},
     {"label": "CH0201", "delivery_id": "DEL-2190", "po": "PO-1042", "line": 2, "qty": 1,  "dest_facility": "FAC-L3", "dest_level": 3, "dest_shelf": "L3-A1"},

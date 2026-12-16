@@ -5,17 +5,18 @@ import asyncio
 import io
 import json
 import logging
+import re
 import socket
 import threading
 from urllib.parse import urlparse
 
-from fastapi import APIRouter, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, File, Form, HTTPException, Query, Request, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.responses import RedirectResponse, Response
 from pydantic import BaseModel
 
 from app.services import scanlocate
 from app.vision import annotate
-from app.vision.shared import KINDS, KIND_LABELS, MAX_FRAME_BYTES, SHARED
+from app.vision.shared import KINDS, KIND_LABELS, MAX_FRAME_BYTES, MAX_SNAP_BYTES, SHARED
 
 log = logging.getLogger("shared")
 router = APIRouter()
@@ -123,6 +124,21 @@ def phone_scan(body: ScanIn) -> dict:
     return scanlocate.announce(code, body.actor, body.mode)
 
 
+@api.post("/snap")
+async def snap(photo: UploadFile = File(...), kind: str = Form("pov"), level: int = Form(0),
+               gate: str | None = Form(None), name: str | None = Form(None), actor: str | None = Form(None)) -> dict:
+    """Scan one captured photo (no streaming session stays open). Returns the annotated image and the results."""
+    data = await photo.read(MAX_SNAP_BYTES + 1)
+    if len(data) > MAX_SNAP_BYTES:
+        raise HTTPException(413, "photo is too large")
+    try:
+        return await asyncio.to_thread(SHARED.snap, data, kind, level, gate, name, actor)
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from e
+    except RuntimeError as e:  # too many concurrent scans
+        raise HTTPException(503, str(e)) from e
+
+
 @api.get("/scans")
 def recent_scans() -> dict:
     return {"scans": scanlocate.recent()}
@@ -149,6 +165,36 @@ def qr_png(url: str = Query(..., max_length=300)) -> Response:
     buf = io.BytesIO()
     qrcode.make(url, box_size=8, border=2).save(buf, format="PNG")
     return Response(buf.getvalue(), media_type="image/png", headers={"Cache-Control": "no-store"})
+
+
+@api.get("/code.png")
+def code_png(code: str = Query(..., max_length=40)) -> Response:
+    """QR image of one Kaya label (for the demo QR sheet): only well-formed site labels are drawn."""
+    import qrcode
+
+    c = code.strip().upper()
+    if not scanlocate.CODE_RE.match(c):
+        raise HTTPException(400, "not a Kaya label")
+    buf = io.BytesIO()
+    qrcode.make(c, box_size=8, border=3).save(buf, format="PNG")
+    return Response(buf.getvalue(), media_type="image/png", headers={"Cache-Control": "public, max-age=3600"})
+
+
+@api.get("/placement.png")
+def placement_png(code: str = Query(..., max_length=40), rack: str = Query(..., max_length=8)) -> Response:
+    """A demo card: a printed rack sign (big text for OCR) with a box QR under it. Pair a box with a wrong rack to
+    test the wrong-shelf flag."""
+    c, r = code.strip().upper(), rack.strip().upper()
+    if not scanlocate.CODE_RE.match(c) or not c.startswith("KYC1:") or not re.fullmatch(r"L[0-4]-[A-Z]\d{1,2}", r):
+        raise HTTPException(400, "need a KYC1 box label and a rack number like L2-B2")
+    return Response(scanlocate.placement_card(c, r), media_type="image/png",
+                    headers={"Cache-Control": "public, max-age=3600"})
+
+
+@api.get("/demo_codes")
+def demo_codes() -> dict:
+    """Every label in the current dataset, grouped, plus a quick-test set (drives the demo QR page and phone pickers)."""
+    return scanlocate.demo_codes()
 
 
 @api.get("/{session_id}/frame.jpg")

@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700&family=Red+Hat+Mono:wght@500&display=swap">
-<link rel="stylesheet" href="/web/styles.css?v=10">
+<link rel="stylesheet" href="/web/styles.css?v=14">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -207,8 +207,9 @@
           </div>
           <div class="card tint-mint" style="margin-top:16px">
             <div class="row"><h3 style="margin:0">Phone scans</h3><span class="spacer" style="flex:1"></span>
+              <a class="pill" href="/web/demo-qr.html" target="_blank" rel="noopener">Demo QR codes</a>
               <label class="row small" style="gap:6px"><input type="checkbox" id="sh-follow" checked> Follow phone scans (open 3D + map)</label></div>
-            <p class="muted small" style="margin:6px 0">Anything a phone scans in any tab, or a shared camera reads, shows up here live with where it is.</p>
+            <p class="muted small" style="margin:6px 0">Anything a phone scans in any tab, or a shared camera reads, shows up here live with where it is. No labels to hand? Open the <a href="/web/demo-qr.html" target="_blank" rel="noopener">demo QR codes</a> on this screen and scan them with the phone.</p>
             <div id="sh-scans" class="stack"><span class="muted small">No scans yet. Scan a box, shelf or equipment label on the phone.</span></div>
           </div>
           <div class="section-head" style="margin-top:24px"><h2>Live phone streams</h2><span class="pill" id="sh-count">0 connected</span></div>
@@ -266,7 +267,7 @@
 <script src="/web/common.js?v=10"></script>
 <script src="/web/proof.js?v=1"></script>
 <script src="/web/map.js?v=10"></script>
-<script src="/web/app.js?v=11"></script>
-<script type="module" src="/web/bim.js?v=12"></script>
+<script src="/web/app.js?v=14"></script>
+<script type="module" src="/web/bim.js?v=13"></script>
 </body>
 </html>
