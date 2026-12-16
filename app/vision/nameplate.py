@@ -38,6 +38,15 @@ def _rapid():
     return RapidOCR()
 
 
+def read_lines(img: np.ndarray) -> list[tuple[list, str, float]]:
+    """(corners, text, confidence) of every printed line, read on this machine only. [] when no reader is installed."""
+    try:
+        res, _ = _rapid()(img)
+    except ImportError:
+        return []
+    return [(r[0], str(r[1]).strip(), float(r[2])) for r in (res or [])]
+
+
 TEXT_PROMPT = ("Transcribe all text printed on the label or nameplate in this photo. Return ONLY JSON: "
                '{"lines": [str], "confidence": number 0-1}. Copy characters exactly as printed, one entry per line of '
                "text. Leave out anything you cannot read. Never guess.")
@@ -59,7 +68,7 @@ def read_text(img: np.ndarray) -> tuple[list[tuple[str, float]], str]:
         res, _ = _rapid()(img)
     except ImportError:
         return [], "none"
-    return [(r[1].strip(), float(r[2])) for r in (res or [])], "rapidocr(onnx)"
+    return [(r[1].strip(), float(r[2])) for r in (res or [])], "rapidocr(onnx)"  # reading order: top to bottom
 
 
 def _json(text: str) -> dict[str, Any]:

@@ -29,7 +29,7 @@ from app.envelope import Envelope, env, gate
 from app.models import Carton, Equipment, Room, Shelf
 from app.plates import normalise, weighted_distance
 from app.services import challans, equipment, whereami
-from app.vision import markers, nameplate, qr
+from app.vision import markers, nameplate, qr, shelftext
 
 MAX_IMAGE, MAX_VIDEO = 25 * 2**20, 200 * 2**20
 VIDEO_STEP_S, VIDEO_MAX_FRAMES = 0.25, 240
@@ -302,11 +302,21 @@ def read(data: bytes, filename: str, content_type: str = "") -> dict[str, Any]:
                 items = {x["id"]: {**x, "picture": pic} for x in found}
                 break
 
+    # a photo of the shelf's printed name. Never when a box is in it: its label prints where the box is GOING.
+    named: list[str] = []
+    if reader and not items and not candidates and not seen_markers and not labels:
+        named = _shelf_names(lines)
+        if not named and not video:  # a sign that fills the picture reads better with space around it
+            b = max(sharp[0][2].shape[:2]) // 2
+            wide, _ = nameplate.read_text(cv2.copyMakeBorder(sharp[0][2], b, b, b, b, cv2.BORDER_REPLICATE))
+            if not any(_from_text(wide, None)):
+                named = _shelf_names(wide)
     known = {p["marker_id"]: p for p in places()}
     ids = {p["id"]: p for p in places()}
     found_places = [{**known[i], "by": "aruco"} for i, c in sorted(seen_markers.items(), key=lambda x: -x[1])
                     if i in known and (not video or c >= 2)]  # one odd video frame never counts as a place
     found_places += [{**ids[x], "by": "shelf_qr"} for x in dict.fromkeys(labels) if x in ids and all(p["id"] != x for p in found_places)]
+    found_places += [{**ids[x], "by": "shelf_text"} for x in named]
     taken = None if video else _exif_time(data)
     rid = uuid.uuid4().hex[:12]
     out = {"read_id": rid, "file_name": name, "kind": "video" if video else "photo", "frames": n or 1,
@@ -336,6 +346,16 @@ def unit_in(img: np.ndarray | None) -> tuple[Equipment | None, str]:
     return (equipment.find(x["id"]), "Equipment name") if x else (None, "")
 
 
+def _shelf_names(lines: list[tuple[str, float]]) -> list[str]:
+    known = {p["id"] for p in places() if p["kind"] == "shelf"}
+    good = [t for t, c in lines if c >= shelftext.MIN_CONF]
+    out = list(dict.fromkeys(x for t in good if (x := shelftext.parse(t, known))))
+    if not out and len(lines) <= 6 and len(good) == len(lines):  # one sign read in pieces: "L2", "B3"
+        whole = shelftext.parse(" ".join(good), known)
+        out = [whole] if whole else []
+    return out
+
+
 def _only_marker(img: np.ndarray) -> bool:
     """The picture is the marker itself (the place upload): no point in looking for text."""
     ms = markers.detect(img) or markers.detect(_pad(img))
@@ -348,7 +368,8 @@ def _get(rid: str | None) -> dict[str, Any] | None:
         return _reads.get(rid or "")
 
 
-def _place(rd: dict[str, Any], place: str | None, marker_id: int | None, label: bool) -> tuple[dict[str, Any] | None, str | None]:
+def _place(rd: dict[str, Any], place: str | None, marker_id: int | None, label: bool,
+           text: bool) -> tuple[dict[str, Any] | None, str | None]:
     """(place, how): seen in the upload, read by the phone (marker number or shelf label), or picked by hand."""
     if not place:
         return None, None
@@ -356,11 +377,12 @@ def _place(rd: dict[str, Any], place: str | None, marker_id: int | None, label: 
     if hit:
         return hit, hit["by"]
     p = next((p for p in places() if p["id"] == place), None)
-    return p, "aruco" if p and marker_id is not None and p["marker_id"] == marker_id else "shelf_qr" if p and label else "manual"
+    return p, "aruco" if p and marker_id is not None and p["marker_id"] == marker_id else "shelf_qr" if p and label else "shelf_text" if p and text else "manual"
 
 
 def result(read_id: str, item_id: str, place: str | None = None, save: bool = False, taken_at: str | None = None,
-           place_confirmed: bool = False, marker_id: int | None = None, label: bool = False, actor: str = "RCV-01") -> Envelope:
+           place_confirmed: bool = False, marker_id: int | None = None, label: bool = False, text: bool = False,
+           actor: str = "RCV-01") -> Envelope:
     t0 = time.perf_counter()
     rd = _get(read_id) or {"items": [], "candidates": [], "places": [], "file_name": None, "text_reader": None}
     item_id = item_id.strip().upper().removeprefix("KYC1:")
@@ -371,7 +393,7 @@ def result(read_id: str, item_id: str, place: str | None = None, save: bool = Fa
               _equip_item(e, "typed", whereami.BOX["box_typed"], item_id, None) if e else
               {"id": item_id, "kind": "unknown", "title": "Unknown box", "read_from": "typed", "read_confidence": 0.98,
                "read_text": item_id, "offset_s": None})
-    at, by = _place(rd, place, marker_id, label)
+    at, by = _place(rd, place, marker_id, label, text)
     when = None
     if taken_at:
         try:
@@ -395,13 +417,13 @@ def result(read_id: str, item_id: str, place: str | None = None, save: bool = Fa
         e = _box_in_room(it, at, by, t0)
     else:
         marker = at["marker_id"] if at and by == "aruco" else None
-        e = whereami.check(it["id"], shelf=at["id"] if at and by == "manual" else None, marker_id=marker,
+        e = whereami.check(it["id"], shelf=at["id"] if at and by in ("manual", "shelf_text") else None, marker_id=marker,
                            label=at["id"] if at and by == "shelf_qr" else None, actor=actor, save=False,
-                           box=(BY[it["read_from"]], it["read_confidence"]), taken_at=when)
+                           box=(BY[it["read_from"]], it["read_confidence"]), taken_at=when, text=by == "shelf_text")
         if save and e.data.get("result") in ("correct", "wrong_shelf", "wrong_floor") and e.confidence >= 0.6:
-            e = whereami.check(it["id"], shelf=at["id"] if by == "manual" else None, marker_id=marker,
+            e = whereami.check(it["id"], shelf=at["id"] if by in ("manual", "shelf_text") else None, marker_id=marker,
                                label=at["id"] if by == "shelf_qr" else None, actor=actor, save=True,
-                               box=(BY[it["read_from"]], it["read_confidence"]), taken_at=when)
+                               box=(BY[it["read_from"]], it["read_confidence"]), taken_at=when, text=by == "shelf_text")
     return _finish(e, it, rd, at, by, when, e.data.get("result"))
 
 
@@ -439,7 +461,7 @@ def _finish(e: Envelope, it: dict[str, Any], rd: dict[str, Any], at: dict[str, A
 
 
 def _photo_source(by: str, at: dict[str, Any]) -> dict[str, Any]:
-    return {"type": {"aruco": "room_marker" if at["kind"] == "room" else "shelf_marker", "shelf_qr": "shelf_label"}.get(by, "person"),
+    return {"type": {"aruco": "room_marker" if at["kind"] == "room" else "shelf_marker", "shelf_qr": "shelf_label", "shelf_text": "shelf_text"}.get(by, "person"),
             "id": str(at["marker_id"]) if by == "aruco" else at["id"], "ref": f"{whereami.HOW[by]}: {at['id']}",
             "timestamp": clock.iso(clock.now())}
 
