@@ -28,21 +28,10 @@ def http(site, monkeypatch):
 
 
 @pytest.fixture()
-def played(http):
-    from app import display
-    from app.settings import cameras_cfg
-    from app.vision.scripted import ScriptedPipeline, load
+def played(http, monkeypatch):
+    from tests.conftest import see_all
 
-    display.forget()
-    frame = np.zeros((720, 1280, 3), np.uint8)
-    for cam in cameras_cfg():
-        if cam.get("script"):
-            p = ScriptedPipeline(cam, load(cam["script"]))
-            p.start()
-            t, end = 0.0, max([e["t"] for e in p.events] + [0]) + 1
-            while t <= end:
-                p.process(frame, t)
-                t += 0.2
+    see_all(monkeypatch)
     return http
 
 
@@ -85,7 +74,7 @@ def test_pack_commands_pass_their_options(played, monkeypatch):
     monkeypatch.setattr(cli.Server, "tool", spy)
     code, text = _run(["investigate", "DM0401", "--cameras", "2", "--budget", "5"], played)
     assert code == 0 and seen["investigate_lost_box"] == {"item": "DM0401", "max_cameras": 2, "budget_s": 5.0}
-    assert "Last confirmed: Level 2, Shelf B1" in text and "Workers:" in text
+    assert "Last confirmed: Level 2, Shelf B3" in text and "Workers:" in text
     _, text = _run(["stock-check", "--level", "2"], played)
     assert seen["floor_stock_check"] == {"level": 2} and "Stock check, Level 2" in text
     _, text = _run(["dispute", "DEL-2211", "--claimed", "6", "--codes", "BV2401,QQ1234"], played)

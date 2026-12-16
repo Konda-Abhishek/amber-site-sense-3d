@@ -116,16 +116,14 @@ async function liveTab() {
       const sel = $(".cam-src", t);
       sel.onchange = async () => {
         let val = sel.value;
-        let script = sel.selectedOptions[0]?.dataset.script || null;
         if (val === "__custom__") {
           const entered = prompt("Enter stream URL (rtsp://...), video path (videos/...), or webcam index (0, 1, 2):", c.source || "");
           if (!entered || !entered.trim()) { sel.value = c.source || ""; return; }
           val = entered.trim();
-          script = null;
         }
         sel.disabled = true;
         try {
-          await api(`/api/cameras/${c.id}/source`, { json: { source: val, script, autoplay: true } });
+          await api(`/api/cameras/${c.id}/source`, { json: { source: val, autoplay: true } });
         } finally {
           sel.disabled = false;
         }
@@ -146,7 +144,7 @@ async function liveTab() {
     }
     const sel = $(".cam-src", t);
     if (!sel.options.length && camSources.length) {
-      const opts = camSources.map((s) => `<option value="${esc(s.source)}" data-script="${esc(s.script || "")}">${esc(s.label)}</option>`).join("");
+      const opts = camSources.map((s) => `<option value="${esc(s.source)}">${esc(s.label)}</option>`).join("");
       sel.innerHTML = `${opts}<option value="__custom__">Custom URL / path…</option>`;
     }
     if (c.source && ![...sel.options].some((o) => o.value === c.source)) {
@@ -212,7 +210,7 @@ async function dlRefresh() {
 }
 setInterval(() => { if (current === "deliveries" && !document.hidden) dlRefresh(); }, 3000);
 
-// ---- side panel + clip player (reads /clip.jpg only: never fires events or resets a camera) ----
+// ---- side panel + clip player (reads /clip.jpg only: never touches a camera) ----
 let openKey = null;
 const pl = { cam: null, start: 0, end: 0, t: 0, at: null, at_t: 0, offset: 0, playing: false, timer: null, gen: 0, level: "info" };
 const PLAY_ICON = '<svg><use href="#i-play"/></svg>';
@@ -227,7 +225,6 @@ function plFrame() {
   const g = pl.gen, t0 = performance.now();
   const img = $("#pl-img");
   const q = new URLSearchParams({ t: pl.t.toFixed(2) });
-  if (pl.at) { q.set("at", pl.at); q.set("at_t", String(pl.at_t)); }
   img.onload = () => {
     if (g !== pl.gen || !pl.playing) return;
     if (pl.t >= pl.end - 0.001) { plPause(); return; }
@@ -429,8 +426,8 @@ function goodsRender() {
     <td><b>${esc(r.item)}</b>${gdDemo(r)}<div class="muted small">${esc(r.id)} · ${r.pieces} ${r.pieces === 1 ? "piece" : "pieces"}${r.supplier ? " · " + esc(r.supplier) : ""}</div></td>
     <td><span class="chip ${GD_CHIP[r.group]}">${esc(r.status_word)}</span></td>
     <td>${esc(r.where)}<div class="muted small">${gdWhen(r.seen_at)}</div></td><td>${esc(r.goes_to)}</td>
-    <td>${esc(r.next_step)}${r.on_3d ? `${r.next_step ? "<br>" : ""}<button class="gd-3d" data-id="${esc(r.id)}">See in 3D</button>` : ""}</td></tr>`).join("")}</tbody></table></div>` : '<p class="muted">Nothing matches. Clear the search or pick another group.</p>');
-  $$("#gd-goods .gd-3d").forEach((b) => (b.onclick = () => open3d({ items: [b.dataset.id] })));
+    <td>${esc(r.next_step)}${r.on_3d ? `${r.next_step ? "<br>" : ""}<button class="gd-3d" data-id="${esc(r.id)}">See in 3D</button>` : ""}${r.source === "site" && isBox(r.id) ? ` <button class="gd-3d gd-ch" data-id="${esc(r.id)}">Challan</button>` : ""}</td></tr>`).join("")}</tbody></table></div>` : '<p class="muted">Nothing matches. Clear the search or pick another group.</p>');
+  $$("#gd-goods .gd-3d").forEach((b) => (b.onclick = () => (b.classList.contains("gd-ch") ? openChallan(b.dataset.id) : open3d({ items: [b.dataset.id] }))));
   const unk = gd.unknown.filter(fits), showUnk = gdGroup === "unknown" || (!gdGroup && !sel.value);
   $("#gd-unknown").innerHTML = !showUnk ? "" : `<div class="section-head"><h2>Unknown packages <span class="muted">(${unk.length})</span></h2></div>` + (unk.length ? `<div class="grid">${unk.map((u) => `<div class="card gd-unk">
     ${u.photo ? `<img src="${esc(u.photo)}" alt="Camera picture of the package">` : ""}<h3>${esc(u.looks_like)}${gdDemo(u)}</h3>
@@ -625,16 +622,18 @@ $("#top-alerts").onclick = () => show("alerts");
 $$("#quick button").forEach((b) => (b.onclick = () => ask(b.textContent)));
 $("#top-find").onclick = () => show("map");
 
+const syncBim = () => { if (current === "bim") withBim((b) => b.refreshItems()); };
 listen("/api/stream", {
-  alert: (a) => { toast(a); refreshBadges(); if (["alerts", "gates", "cartons", "equipment", "goods", "map"].includes(current)) refresh(); if (["live", "deliveries"].includes(current)) dlRefresh(); },
-  alert_update: () => { refreshBadges(); if (["alerts", "gates", "cartons", "supervisors"].includes(current)) refresh(); },
+  sighting: syncBim,
+  alert: (a) => { syncBim(); toast(a); refreshBadges(); if (["alerts", "gates", "cartons", "equipment", "goods", "map"].includes(current)) refresh(); if (["live", "deliveries"].includes(current)) dlRefresh(); },
+  alert_update: () => { syncBim(); refreshBadges(); if (["alerts", "gates", "cartons", "supervisors"].includes(current)) refresh(); },
   shelf_light: (ev) => pulse(ev),
   phone_scan: (sc) => onPhoneScan(sc),
-  reset: () => { closeDrawer(); refresh(); },
+  reset: () => { closeDrawer(); if (current === "bim") syncBim(); else refresh(); },
 });
 placePanel();
 show(current);
-setInterval(() => { if (current === "live" || current === "gates") refresh(); }, 3000);
+setInterval(() => { if (current === "live" || current === "gates") refresh(); else if (!document.hidden) syncBim(); }, 3000);
 
 // ---- Shared Perception: phones streaming in over the LAN (separate from the CAM-* tiles) ----
 let sharedPair = null;
@@ -706,23 +705,23 @@ function renderScans() {
     const cls = s.kind === "unknown" ? "needs_human" : s.status === "crit" ? "unmatched" : "ok";
     const can3d = s.pin_id || s.kind === "place";
     return `<div class="result ${cls}" style="padding:10px 12px"><div class="row"><b>${esc(s.code)}</b><span class="muted small">${esc(s.actor)}${s.mode ? " · " + esc(s.mode) : ""} · ${esc(new Date(s.at * 1000).toLocaleTimeString())}</span>
-      <span style="flex:1"></span>${can3d ? `<button data-i="${i}" data-a="3d">🧊 3D</button><button data-i="${i}" data-a="map">🗺 Map</button>` : ""}</div>
+      <span style="flex:1"></span>${can3d ? `<button data-i="${i}" data-a="3d">🧊 3D</button>${s.has_map ? `<button data-i="${i}" data-a="map">🗺 Map</button>` : ""}` : ""}</div>
       <div class="small">${esc(s.answer)}</div></div>`;
   }).join("") || '<span class="muted small">No scans yet. Scan a box, shelf or equipment label on the phone.</span>';
   box.querySelectorAll("button[data-a]").forEach((b) => (b.onclick = () => showScan(phoneScans[+b.dataset.i], b.dataset.a)));
 }
 function showScan(s, how) {
   if (!s || s.kind === "unknown") return;
-  if (how === "map") { show("map"); siteMap.load(s.level ?? siteMap.level, s.pin_id ? { pins: [s.pin_id] } : {}); return; }
+  if (how === "map" && s.has_map) { show("map"); siteMap.load(s.level ?? siteMap.level, s.pin_id ? { pins: [s.pin_id] } : {}); return; }
   if (s.pin_id) open3d({ items: [s.pin_id] });
-  else if (s.kind === "place") { if (window.bim3d) window.bim3d.from = s.place; open3d({ level: s.level }); }
+  else if (s.kind === "place") { if (window.bim3d && s.has_map) window.bim3d.from = s.place; open3d({ level: s.level }); } // the 2D plan covers few levels: 3D is the fallback
 }
 function onPhoneScan(s) {
   phoneScans.unshift(s); phoneScans.length = Math.min(phoneScans.length, 20);
   renderScans();
   toast({ severity: s.kind === "unknown" ? "warning" : "info", display: { headline: `${s.actor} scanned ${s.code}`, line: s.answer } });
   if (followScans() && s.kind !== "unknown" && !["receive", "damage", "equip"].includes(s.mode)) {
-    if (s.pin_id) siteMap.load(s.level ?? siteMap.level, { pins: [s.pin_id] }).catch(() => {}); // map is ready when you switch to it
+    if (s.pin_id && s.has_map) siteMap.load(s.level ?? siteMap.level, { pins: [s.pin_id] }).catch(() => {}); // map is ready when you switch to it
     showScan(s, "3d");
   }
 }

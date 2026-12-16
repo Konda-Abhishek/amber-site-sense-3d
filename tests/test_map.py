@@ -4,7 +4,7 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
-from tests.test_scripted import play
+from tests.seen import saw
 
 ALL_CAMS = ("CAM-GATE-1", "CAM-HOIST-3", "CAM-AISLE-2", "CAM-POV", "CAM-ROOM-L3PR")
 
@@ -12,7 +12,7 @@ ALL_CAMS = ("CAM-GATE-1", "CAM-HOIST-3", "CAM-AISLE-2", "CAM-POV", "CAM-ROOM-L3P
 @pytest.fixture()
 def client(site):
     for cam in ALL_CAMS:
-        play(cam)
+        saw(cam)
     from app.main import app
 
     return TestClient(app)  # no `with`: the lifespan (camera threads) does not start
@@ -51,7 +51,7 @@ def test_map_levels_and_counts(client):
 def test_map_pins_last_seen_vs_should_be(client):
     l2 = _pins(client, 2)
     dm = l2["DM0401"]
-    assert dm["status_word"] == "Wrong shelf" and dm["place"] == "L2-B1" and dm["should_be_place"] == "L2-B2"
+    assert dm["status_word"] == "Wrong shelf" and dm["place"] == "L2-B3" and dm["should_be_place"] == "L2-B2"
     assert dm["accuracy"] == "exact" and dm["radius"] == 0  # seen on a shelf: sharp pin
     assert dm["source"] == "Level 2 store camera" and dm["last_seen_time"] == "2:00 pm"
     assert dm["clip"]["camera_id"] == "CAM-AISLE-2" and 0 < dm["confidence"] <= 1

@@ -158,6 +158,8 @@ function amberCard(e, h = {}) {
   if (d.clip && h.clip) btns.push(`<button data-b="clip">▶ Clip</button>`);
   if (d.map && h.bim && (d.map.pin_ids || []).length) btns.push(`<button data-b="bim">🧊 3D</button>`);
   if (d.map && h.map) btns.push(`<button data-b="map">🗺 Map</button>`);
+  const boxId = window.openChallan && ((d.map || {}).pin_ids || []).find((i) => isBox(i));
+  if (boxId) btns.push(`<button data-b="challan">📄 Challan</button>`);
   if (d.camera_id && h.camera && !(d.ui_actions || []).some((u) => u.type === "open_camera")) btns.push(`<button data-b="cam">📷 Camera</button>`);
   card.innerHTML = `<div class="a-text">${esc(e.answer)}</div>
     ${(d.offers || []).length ? `<div class="a-choices a-offers">${d.offers.map((o, i) => `<button class="offer" data-o="${i}" title="Opens a preview; nothing is sent until Confirm">${esc(o.label)}</button>`).join("")}</div>` : ""}
@@ -178,6 +180,7 @@ function amberCard(e, h = {}) {
     const k = b.dataset.b;
     if (k === "steps") { const s = card.querySelector(".a-steps"); s.classList.toggle("hidden"); b.setAttribute("aria-expanded", String(!s.classList.contains("hidden"))); }
     if (k === "src") { const s = card.querySelector(".a-sources"); s.classList.toggle("hidden"); b.setAttribute("aria-expanded", String(!s.classList.contains("hidden"))); }
+    if (k === "challan") openChallan(boxId);
     if (k === "clip") h.clip(d.clip, d.clip.text || e.answer);
     if (k === "map") h.map(d.map);
     if (k === "bim") h.bim(d.map);
@@ -193,13 +196,13 @@ function amberCard(e, h = {}) {
   }));
   return card;
 }
-// Small frame-by-frame clip player (reads /clip.jpg only; never fires events). Used on the phone.
+// Small frame-by-frame clip player (reads /clip.jpg only). Used on the phone.
 function miniClip(box, clip) {
   box.innerHTML = `<div class="mini-clip"><img alt="Camera clip"><div class="row small"><button class="mc-toggle">❚❚</button><span class="muted">${esc(clip.camera_name || "")}</span><span class="mono mc-t"></span></div></div>`;
   const img = box.querySelector("img"); let t = Math.max(0, clip.offset_s - 4); const end = clip.end_s ?? clip.offset_s + 8; let playing = true;
   const step = () => {
     if (!playing || !img.isConnected) return;
-    const q = new URLSearchParams({ t: t.toFixed(2) }); if (clip.at) { q.set("at", clip.at); q.set("at_t", String(clip.offset_s)); }
+    const q = new URLSearchParams({ t: t.toFixed(2) });
     img.onload = () => { box.querySelector(".mc-t").textContent = `${t.toFixed(1)} s`; t += 0.15; if (t > end) { playing = false; box.querySelector(".mc-toggle").textContent = "▶"; return; } setTimeout(step, 90); };
     img.onerror = () => { playing = false; };
     img.src = `/api/cameras/${encodeURIComponent(clip.camera_id)}/clip.jpg?${q}`;

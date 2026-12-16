@@ -17,9 +17,10 @@ from app.db import session, write_lock
 from app.envelope import Envelope, env
 from app.models import Camera, Carton, Shelf, Sighting, UnknownCode
 from app.settings import S
-from app.vision import crops
+from app.vision import crops, live_positions
 
 log = logging.getLogger("cartons")
+TEXT_FACTOR = 0.85  # a shelf known from its printed name is less sure than one known from its marker
 FLOOR_KINDS = {"hoist", "floor_entrance", "aisle", "room"}
 
 
@@ -37,6 +38,9 @@ class CartonObservation:
     bbox: list[float] | None = None
     track_id: int | None = None
     level: int | None = None         # phone/glasses may pass a level (e.g. from a scanned shelf marker)
+    shelf_by: str = "aruco"          # aruco | text: how the camera knew the shelf
+    quality: float | None = None     # confidence a camera worked out from its own pictures (app/vision/confidence.py)
+    quality_factors: dict[str, Any] | None = None
     cam_kind: str | None = None      # feeds with no Camera row (Shared Perception phones) say what they are
 
 
@@ -62,6 +66,22 @@ def carton_sources(c: Carton) -> list[dict[str, Any]]:
 
 
 def handle(obs: CartonObservation) -> Envelope:
+    e = _handle(obs)
+    d = e.data or {}
+    item = obs.code.split(":")[-1]
+    if e.status == "unmatched":
+        status = "unmatched"
+    else:
+        status = {"wrong_floor": "misplaced", "wrong_shelf": "misplaced"}.get(d.get("rule"), d.get("status"))
+        if obs.resting and obs.shelf_id:
+            live_positions.settle(item)  # it has a shelf now: the rack slot is its position
+    level = d.get("seen_level")
+    live_positions.sighting("carton", item, obs.camera_id,
+                            obs.shelf_id or (f"L{level}" if level is not None else None), status, obs.video_offset_s)
+    return e
+
+
+def _handle(obs: CartonObservation) -> Envelope:
     t0 = time.perf_counter()
     now = clock.now()
     with session() as s:
@@ -81,7 +101,13 @@ def handle(obs: CartonObservation) -> Envelope:
             sh = s.get(Shelf, obs.shelf_id)
             shelf_level = sh.level if sh else None
         level = shelf_level if shelf_level is not None else level
-    q = read_quality(obs.resting, obs.read_count, kind, obs.source)
+    q = obs.quality if obs.quality is not None else read_quality(obs.resting, obs.read_count, kind, obs.source)
+    by_text = bool(obs.shelf_id) and obs.shelf_by == "text"
+    read_q = q
+    if by_text:
+        q = round(q * TEXT_FACTOR, 3)
+    readers = ["wechat_qrcode", "rapidocr(onnx)" if by_text else "aruco"]
+    why = obs.quality_factors or {"read_quality": read_q}
     cam_src: dict[str, Any] = {"type": "camera_frame", "id": obs.camera_id, "timestamp": clock.iso(now)}
     if obs.snapshot_path:
         cam_src["snapshot_url"] = crops.url(obs.snapshot_path)
@@ -120,6 +146,8 @@ def handle(obs: CartonObservation) -> Envelope:
     data: dict[str, Any] = {"carton": c.label_code, "item": c.item_name, "dest_level": c.dest_level,
                             "dest_shelf": c.dest_shelf_id, "seen_level": level, "seen_shelf": obs.shelf_id,
                             "camera_id": obs.camera_id, "direction": obs.direction, "status": c.status}
+    if obs.shelf_id and obs.source != "map":
+        data["shelf_by"] = obs.shelf_by
 
     # ---- wrong floor -------------------------------------------------------------------------
     if kind in FLOOR_KINDS and level is not None and level != c.dest_level and obs.direction != "out":
@@ -131,7 +159,7 @@ def handle(obs: CartonObservation) -> Envelope:
             msg = (f"{item} is on Level {level} ({cam.name if cam else obs.camera_id}). "
                    f"It belongs on Level {c.dest_level}{', shelf ' + c.dest_shelf_id if c.dest_shelf_id else ''}.")
             e = env("ok", msg, data={**data, "rule": "wrong_floor"}, confidence=q, sources=base_sources,
-                    factors={"read_quality": q, "direction": obs.direction or "unknown(2 sightings)"}, started=t0,
+                    factors={**why, "direction": obs.direction or "unknown(2 sightings)"}, started=t0,
                     models=["wechat_qrcode", "aruco"])
             with write_lock, session() as s:
                 cc = s.get(Carton, c.id)
@@ -148,7 +176,8 @@ def handle(obs: CartonObservation) -> Envelope:
         if c.dest_shelf_id and obs.shelf_id != c.dest_shelf_id:
             msg = f"{item} is resting on {obs.shelf_id}. It belongs on {c.dest_shelf_id}. Move it."
             e = env("ok", msg, data={**data, "rule": "wrong_shelf"}, confidence=q, sources=base_sources,
-                    factors={"read_quality": q, "reads": obs.read_count}, started=t0, models=["wechat_qrcode", "aruco"])
+                    factors={**({"reads": obs.read_count} | why)} | ({"shelf_text": TEXT_FACTOR} if by_text else {}),
+                    started=t0, models=readers)
             with write_lock, session() as s:
                 cc = s.get(Carton, c.id)
                 was = cc.status
@@ -176,14 +205,15 @@ def handle(obs: CartonObservation) -> Envelope:
                 log.info("PUT-AWAY %s on %s (resolved %s)", c.label_code, obs.shelf_id, resolved)
             return env("ok", f"{item} stored on {obs.shelf_id} (correct shelf).",
                        data={**data, "rule": "put_away_confirmed", "status": "stored", "auto_resolved": resolved},
-                       confidence=q, sources=base_sources, started=t0, models=["wechat_qrcode", "aruco"])
+                       confidence=q, sources=base_sources, started=t0, models=readers,
+                       factors={**why} | ({"shelf_text": TEXT_FACTOR} if by_text else {}))
 
     if kind in FLOOR_KINDS and level == c.dest_level and obs.direction != "out":
         alerts.auto_resolve_carton(c.id, ("wrong_floor", "carton_not_arrived"),
                                    f"auto-resolved: seen on Level {level} at {clock.hhmm(now)}")
     return env("ok", f"{item} seen by {cam.name if cam else obs.camera_id}"
                      f"{' on ' + obs.shelf_id if obs.shelf_id else ''}.", data={**data, "rule": "sighting"},
-               confidence=q, sources=base_sources, started=t0, models=["wechat_qrcode"])
+               confidence=q, sources=base_sources, started=t0, models=["wechat_qrcode"], factors=why)
 
 
 def _log_unknown(code: str, camera_id: str) -> None:

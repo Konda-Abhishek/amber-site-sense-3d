@@ -13,7 +13,7 @@
 {"id": 13, "q": "and the other one?", "tools": ["find_material", "search_everything", "show_on_map", "item_history"], "facts": ["butterfly"], "history_id": "valves"}
 {"id": 14, "q": "whats arriving at gate 1", "tools": ["expected_arrivals"], "facts": []}
 {"id": 15, "q": "has DEL-2230 arrived", "tools": ["vehicle_status", "search_everything", "delivery_status"], "facts": ["not"]}
-{"id": 16, "q": "where are the AHU-3 dampers", "tools": ["find_material", "search_everything", "show_on_map"], "facts": ["b1"]}
+{"id": 16, "q": "where are the AHU-3 dampers", "tools": ["find_material", "search_everything", "show_on_map"], "facts": ["b3"]}
 {"id": 17, "q": "light up BV2402", "tools": ["locate"], "facts": []}
 {"id": 18, "q": "why is this alert here", "tools": ["explain_alert"], "facts": ["floor"], "screen": {"tab": "alerts", "selected_alert_id": "$wrong_floor"}}
 {"id": 19, "q": "explain the wrong room alert", "tools": ["explain_alert", "list_open_alerts", "search_everything"], "facts": ["room"]}
@@ -31,9 +31,9 @@
 {"id": 31, "q": "bring up camera 1", "tools": ["open_camera"], "facts": ["gate 1"]}
 {"id": 32, "q": "play the clip of the ball valves on the hoist", "tools": ["play_clip"], "facts": ["hoist"]}
 {"id": 33, "q": "is DEL-2211 short", "tools": ["delivery_status", "search_everything"], "facts": ["missing"]}
-{"id": 34, "q": "who's got the butterfly valves", "tools": ["search_everything", "find_material", "item_history", "show_on_map"], "facts": ["b1"]}
+{"id": 34, "q": "who's got the butterfly valves", "tools": ["search_everything", "find_material", "item_history", "show_on_map"], "facts": ["b3"]}
 {"id": 35, "q": "check the CH-2 serial", "tools": ["verify_equipment"], "facts": ["77801"]}
-{"id": 36, "q": "where does BF1201 go", "tools": ["where_does_this_go", "find_material"], "facts": ["b1"]}
+{"id": 36, "q": "where does BF1201 go", "tools": ["where_does_this_go", "find_material"], "facts": ["b3"]}
 {"id": 37, "q": "open alerts on floor 2", "tools": ["list_open_alerts", "filter_view"], "facts": []}
 {"id": 38, "q": "evidence pack for DEL-2211", "tools": ["evidence_pack"], "facts": []}
 {"id": 39, "q": "what's on shelf B3", "tools": ["search_everything", "find_material", "show_on_map"], "facts": ["damper"]}

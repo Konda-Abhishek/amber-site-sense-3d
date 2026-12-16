@@ -1,6 +1,7 @@
 // 3D site view (dummy BIM, green/white). ES module; app.js talks to it through window.bim3d.
 //   bim3d.open({camera})            -> fly to the room/area that CCTV camera covers, live feed picture-in-picture
 //   bim3d.open({item | items, from}) -> "where is it": fly in (Google-Maps style), drop a pin, draw the route
+//   bim3d.showCameras()               -> only the cameras: where each one hangs and what it looks at, with their list
 //   bim3d.open({level})              -> show one level (floors above are cut away)
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
@@ -41,6 +42,7 @@ class Bim3D {
     this.focus = null; // level or null (all)
     this.items = [];
     this.itemMeshes = [];
+    this.itemById = new Map(); // item id -> {mesh, ring, shape, target}
     this.camIcons = [];
     this.gateMeshes = [];
     this.started = false;
@@ -211,7 +213,7 @@ class Bim3D {
       const fr = new THREE.Mesh(new THREE.ConeGeometry(len * 0.45, len, 24, 1, true), this.mat(GREEN_2, 0.0, { depthWrite: false }));
       fr.position.copy(p.clone().lerp(look, 0.5));
       fr.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), p.clone().sub(look).normalize());
-      fr.userData.base = 0; c.frustum = fr; g.add(fr);
+      fr.userData.base = 0; c.frustum = fr; g.add(fr); c.tag = tag.element;
     }
     for (const lv of m.levels) this.flush(this.detail(lv.level));
   }
@@ -257,7 +259,16 @@ class Bim3D {
       if (r.dummy) for (let i = 0; i < r.bays; i++) if ((i * 7 + b * 5 + Math.round(r.x0)) % 4) // most bays taken
         this.cube(g, C.wrap, r.x0 + 0.1, by + 0.15, r.z0 + i * bay + 0.35, r.x1 - 0.1, by + 0.15 + step * 0.62, r.z0 + (i + 1) * bay - 0.35);
     }
-    if (!r.dummy) this.label(this.group(r.level), r.label, (r.x0 + r.x1) / 2, y + r.h + 0.5, r.z1 - 1, "rack");
+    if (!r.dummy) {
+      const storeCam = (this.model?.cameras || []).find((c) => c.kind === "aisle" && c.level === r.level);
+      const lbl = this.label(this.group(r.level), r.label, (r.x0 + r.x1) / 2, y + r.h + 0.5, r.z1 - 1, storeCam ? "rack clickable" : "rack");
+      if (storeCam) {
+        lbl.element.title = `Open ${storeCam.name} (${r.label})`;
+        lbl.element.addEventListener("pointerdown", (e) => e.stopPropagation());
+        lbl.element.addEventListener("pointerup", (e) => e.stopPropagation());
+        lbl.element.onclick = () => this.showCamera(storeCam.id, { rack: r, autoPlay: true });
+      }
+    }
   }
 
   // Scenery models. Each fits the footprint the server gave it.
@@ -349,38 +360,102 @@ class Bim3D {
   }
 
   // A tracked item: a pallet of cartons with a band in its status colour. Equipment is a crated machine.
+  itemShape(it) { return it.projected ? "floor" : it.accuracy === "exact" ? "shelf" : it.accuracy === "room" ? "room" : "near"; }
   itemMesh(it) {
-    const shelf = it.accuracy === "exact", eq = it.accuracy === "room", st = STATUS[it.status] || STATUS.info;
-    const [w, h, d] = shelf ? [0.96, 0.56, 1.7] : eq ? [2.2, 1.7, 3.2] : [1.0, 0.8, 1.2], y0 = shelf ? -0.32 : -0.55;
+    const kind = this.itemShape(it), st = STATUS[it.status] || STATUS.info;
+    const [w, h, d] = kind === "shelf" ? [0.96, 0.56, 1.7] : kind === "room" ? [2.2, 1.7, 3.2] : [1.0, 0.8, 1.2];
+    const y0 = kind === "shelf" ? -0.32 : kind === "floor" ? -0.35 : -0.55; // projected positions are 0.35 m above the slab
     const part = (c, sw, sh, sd, x, y, z) => { const b = new THREE.Mesh(new THREE.BoxGeometry(sw, sh, sd), new THREE.MeshLambertMaterial({ color: c })); b.position.set(x, y, z); b.castShadow = b.receiveShadow = true; return b; };
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(w + 0.04, h + 0.1, d + 0.04).translate(0, y0 + (h + 0.1) / 2, 0), new THREE.MeshBasicMaterial({ visible: false })); // click target
     mesh.add(part(C.wood, w, 0.1, d, 0, y0 + 0.05, 0));
     for (const s of [-1, 0, 1]) mesh.add(part(s ? C.card : C.card2, w - 0.04, s ? h : h * 0.86, d / 3 - 0.04, 0, y0 + 0.1 + (s ? h : h * 0.86) / 2, (s * d) / 3));
-    mesh.add(part(st, w + 0.03, h * 0.34, d + 0.03, 0, y0 + 0.1 + h * 0.42, 0));
-    mesh.add(part(st, w * 0.55, 0.03, d * 0.2, 0, y0 + h + 0.11, d / 3));
+    const bands = [part(st, w + 0.03, h * 0.34, d + 0.03, 0, y0 + 0.1 + h * 0.42, 0), part(st, w * 0.55, 0.03, d * 0.2, 0, y0 + h + 0.11, d / 3)];
+    mesh.add(...bands);
+    mesh.userData.bands = bands;
     return mesh;
   }
+  dropObj(o) {
+    if (!o) return;
+    o.parent && o.parent.remove(o);
+    o.traverse((x) => { x.geometry?.dispose(); x.material?.dispose?.(); });
+  }
 
+  // Meshes are kept by item id: an item that moved glides to its new place, only new / gone items are added / removed.
   setItems(items) {
     this.items = items;
-    for (const m of this.itemMeshes) m.parent && m.parent.remove(m);
-    this.itemMeshes = [];
-    const fh = this.model.floor_h;
+    const fh = this.model.floor_h, keep = new Set();
     for (const it of items) {
       if (!it.pos) continue;
-      const lv = Math.max(0, Math.floor(it.pos.y / fh));
-      const g = this.detail(lv);
-      const mesh = this.itemMesh(it);
-      mesh.position.set(it.pos.x, it.pos.y, it.pos.z);
-      mesh.userData = { kind: "item", item: it, base: 1 };
-      g.add(mesh); this.itemMeshes.push(mesh);
-      if (it.spread) { // seen only passing (hoist, gate): a shaded circle, not a sharp point
-        const ring = new THREE.Mesh(new THREE.CircleGeometry(it.spread, 40), this.mat(STATUS[it.status] || STATUS.info, 0.18));
-        ring.rotation.x = -Math.PI / 2; ring.position.set(it.pos.x, lv * fh + 0.08, it.pos.z); g.add(ring); this.itemMeshes.push(ring);
+      keep.add(it.id);
+      const lv = Math.max(0, Math.floor(it.pos.y / fh)), g = this.detail(lv);
+      const target = new THREE.Vector3(it.pos.x, it.pos.y, it.pos.z), shape = this.itemShape(it);
+      const color = STATUS[it.status] || STATUS.info;
+      let e = this.itemById.get(it.id);
+      if (!e) { e = {}; this.itemById.set(it.id, e); }
+      if (!e.mesh || e.shape !== shape) {
+        const at = e.mesh ? e.mesh.position.clone() : target.clone();
+        this.dropObj(e.mesh);
+        e.mesh = this.itemMesh(it); e.shape = shape; e.mesh.position.copy(at);
       }
+      Object.assign(e.mesh.userData, { kind: "item", item: it, base: 1 });
+      for (const b of e.mesh.userData.bands) b.material.color.setHex(color);
+      if (e.mesh.parent !== g) g.add(e.mesh);
+      e.target = target;
+      if (it.spread) { // seen only passing (hoist, gate): a shaded circle, not a sharp point
+        if (e.ring && e.spread !== it.spread) { this.dropObj(e.ring); e.ring = null; }
+        if (!e.ring) {
+          e.ring = new THREE.Mesh(new THREE.CircleGeometry(it.spread, 40), this.mat(color, 0.18));
+          e.ring.rotation.x = -Math.PI / 2; e.spread = it.spread;
+          e.ring.position.set(e.mesh.position.x, lv * fh + 0.08, e.mesh.position.z);
+        }
+        e.ring.material.color.setHex(color);
+        if (e.ring.parent !== g) g.add(e.ring);
+        e.ringY = lv * fh + 0.08;
+      } else if (e.ring) { this.dropObj(e.ring); e.ring = null; }
     }
-    this.renderList();
+    for (const [id, e] of this.itemById) if (!keep.has(id)) { this.dropObj(e.mesh); this.dropObj(e.ring); this.itemById.delete(id); }
+    this.itemMeshes = [...this.itemById.values()].flatMap((e) => (e.ring ? [e.mesh, e.ring] : [e.mesh]));
+    this.hideItems(this.allCams);
+    const listKey = JSON.stringify(items.map((i) => [i.id, i.title, i.status, i.place_name, i.pos && Math.floor(i.pos.y / fh)]));
+    if (listKey !== this.listKey) { this.listKey = listKey; this.renderList(); } // don't rebuild the list on every movement tick
     this.shade();
+  }
+
+  moveItems(dt) {
+    const k = 1 - Math.exp(-6 * dt);
+    let moved = false;
+    for (const e of this.itemById.values()) {
+      const p = e.mesh.position;
+      if (p.equals(e.target)) continue;
+      if (p.distanceToSquared(e.target) < 1e-4) p.copy(e.target); else p.lerp(e.target, k);
+      if (e.ring) e.ring.position.set(p.x, e.ringY, p.z);
+      moved = true;
+    }
+    if (moved) this.shade();
+  }
+
+  // Refetch items without touching the camera, the cutaway or an open feed. One request at a time: calls that
+  // arrive while one is in flight share a single follow-up request, so an older answer never lands last.
+  refreshItems() {
+    if (!this.model) return Promise.resolve(); // not opened yet: init() fetches the items itself
+    if (this.itemsBusy) return (this.itemsNext = this.itemsNext || this.itemsBusy.then(() => { this.itemsNext = null; return this.refreshItems(); }));
+    this.itemsBusy = (async () => {
+      const wait = 250 - (performance.now() - (this.itemsAt || 0));
+      if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+      this.itemsAt = performance.now();
+      try {
+        const r = await fetch("/api/bim/items");
+        if (!r.ok) throw new Error(r.status);
+        this.setItems((await r.json()).items);
+        this.syncState(true);
+      } catch (e) { this.syncState(false); /* keep the old items */ }
+    })().finally(() => { this.itemsBusy = null; });
+    return this.itemsBusy;
+  }
+  syncState(ok) {
+    const b = this.root.querySelector(".bim-sync"); if (!b) return;
+    b.classList.toggle("off", !ok);
+    b.querySelector("span").textContent = ok ? "Live Sync" : "Sync paused";
   }
 
   // ---------------------------------------------------------------- levels (cutaway)
@@ -395,8 +470,67 @@ class Bim3D {
     }
     this.site.traverse((o) => { if (o.isCSS2DObject) o.visible = !level; });
     this.crane.visible = !level;
-    this.root.querySelectorAll(".bim-levels button[data-lv]").forEach((b) => b.classList.toggle("on", String(level ?? "all") === b.dataset.lv));
+    this.hideItems(false);
+    this.levelButtons();
+  }
+  levelButtons() { // the Cameras section keeps its own button lit while one of its cameras is open
+    this.root.querySelectorAll(".bim-levels button[data-lv]").forEach((b) => b.classList.toggle("on", !this.camMode && String(this.focus ?? "all") === b.dataset.lv));
+    this.root.querySelector(".bim-levels button[data-cams]")?.classList.toggle("on", !!this.camMode);
+  }
+  hideItems(hide) { // all cameras at once: no boxes or place names in the way, and camera markers big enough to see from here
+    this.allCams = !!hide;
+    for (const m of this.itemMeshes) m.visible = !hide;
+    this.labels.domElement.classList.toggle("only-cams", this.allCams);
+    for (const i of this.camIcons) i.scale.setScalar(hide ? 2 : 1);
     this.shade();
+  }
+
+  // ---------------------------------------------------------------- the Cameras section
+  async showCameras() {
+    this.req = (this.req || 0) + 1; this.opened = true;
+    this.setCamMode(true);
+    await this.home(true, true);
+  }
+  setCamMode(on) {
+    if (this.camMode === on) return;
+    this.camMode = on;
+    this.root.querySelector(".bim-side").classList.toggle("cams", on);
+    this.markCam(null); this.levelButtons();
+    if (on) this.pollCams();
+  }
+  markCam(id) {
+    this.root.querySelectorAll(".bim-cam").forEach((b) => b.classList.toggle("on", b.dataset.cam === id));
+    for (const c of this.model.cameras) c.tag?.classList.toggle("on", c.id === id);
+  }
+  camCards() {
+    const box = this.root.querySelector(".bim-camlist"), name = (l) => (l ? `Level ${l}` : "Ground");
+    const levels = [...new Set(this.model.cameras.map((c) => c.level))].sort((a, b) => a - b);
+    box.innerHTML = `<div class="small muted">Cameras on site (${this.model.cameras.length})</div>` + levels.map((l) => `<div class="bim-camfloor">${name(l)}</div>`
+      + this.model.cameras.filter((c) => c.level === l).map((c) => `<button class="bim-cam" data-cam="${esc(c.id)}" title="Looks at: ${esc(c.covers_name || "-")}"><img alt="" loading="lazy"><span class="t">${esc(c.name.replace(/ camera\b/, ""))}</span><span class="small muted"><span class="live-dot"></span> <span class="st"></span></span></button>`).join("")).join("");
+    box.querySelectorAll(".bim-cam").forEach((b) => {
+      b.onclick = () => this.showCamera(b.dataset.cam);
+      b.querySelector("img").onerror = (e) => { e.target.style.visibility = "hidden"; };
+      b.querySelector("img").onload = (e) => { e.target.style.visibility = ""; };
+    });
+  }
+  async pollCams() { // state and a small picture of every camera, only while the section is on screen
+    const my = (this.camPoll = (this.camPoll || 0) + 1);
+    while (this.camMode && my === this.camPoll) {
+      if (this.root.offsetParent && !document.hidden) {
+        try {
+          const list = (await fetch("/api/cameras").then((x) => x.json())).cameras || [];
+          for (const b of this.root.querySelectorAll(".bim-cam")) {
+            const c = list.find((x) => x.id === b.dataset.cam), st = c?.status || "unknown", live = st === "live", img = b.querySelector("img");
+            b.querySelector(".live-dot").classList.toggle("on", live);
+            b.querySelector(".st").textContent = live ? "Playing" : st.startsWith("ended") ? "Video ended" : /^(ready|paused|idle)/.test(st) ? "Not playing" : st[0].toUpperCase() + st.slice(1);
+            // a camera that has not been started has no picture yet: show one from its own recording
+            const started = live || (c?.position_s || 0) > 0, src = `/api/cameras/${encodeURIComponent(b.dataset.cam)}/` + (started ? "frame.jpg" : "clip.jpg?t=2");
+            if (live || img.dataset.src !== src + st) { img.dataset.src = src + st; img.src = started ? `${src}?t=${Date.now()}` : src; }
+          }
+        } catch (e) { /* keep the last state */ }
+      }
+      await new Promise((r) => setTimeout(r, 2000));
+    }
   }
   shade() { if (this.renderer) this.renderer.shadowMap.needsUpdate = true; }
 
@@ -417,10 +551,19 @@ class Bim3D {
     const half = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) * Math.min(1, this.camera.aspect);
     return target.clone().addScaledVector(dir.clone().normalize(), radius / half);
   }
-  home(animate = true) {
+  home(animate = true, cams = false) {
     const c = this.center, top = this.model.levels.length * this.model.floor_h;
     const t = new THREE.Vector3(c.x - 4, top * 0.3, c.z + 2), p = this.fit(t, new THREE.Vector3(-0.62, 0.62, 0.95), 62);
+    if (!cams) this.setCamMode(false);
     this.setLevel(null); this.clearFocus();
+    if (cams) { // only the cameras: no boxes, and every camera's view drawn
+      this.hideItems(true); this.markCam(null);
+      for (const c of this.model.cameras) if (c.frustum) c.frustum.material.userData.base = c.frustum.material.opacity = 0.22;
+    }
+    if (cams) { // far enough back to have every camera in the picture, the gates on the road too
+      const b = new THREE.Box3().setFromPoints(this.model.cameras.map((x) => new THREE.Vector3(...x.pos))).expandByPoint(new THREE.Vector3(c.x, 0, c.z));
+      b.getCenter(t); p.copy(this.fit(t, new THREE.Vector3(-0.62, 0.75, 0.95), Math.max(50, b.getSize(new THREE.Vector3()).length() * (this.camera.aspect < 1 ? 0.75 : 0.6))));
+    }
     if (!animate) { this.controls.target.copy(t); this.camera.position.copy(p); return Promise.resolve(); }
     return this.flyTo(t, p, 1200);
   }
@@ -465,7 +608,7 @@ class Bim3D {
   clearFocus() {
     this.clearPin(); this.clearRoute();
     for (const c of this.model?.cameras || []) if (c.frustum) c.frustum.material.userData.base = 0, c.frustum.material.opacity = 0;
-    this.root.querySelectorAll(".bim-levels button[data-gate]").forEach((b) => b.classList.remove("on"));
+    this.root.querySelectorAll(".bim-levels button[data-gate], .bim-levels button[data-cam]").forEach((b) => b.classList.remove("on"));
     this.root.querySelector(".bim-pip").classList.add("hidden"); this.stopPip();
     this.root.querySelector(".bim-card").classList.add("hidden");
   }
@@ -500,6 +643,9 @@ class Bim3D {
   }
 
   // ---------------------------------------------------------------- the three ways in
+  // Where everything is now: a camera or a phone may have moved a box since the view was opened.
+  refresh() { return this.refreshItems(); }
+
   async open(o = {}) {
     const my = (this.req = (this.req || 0) + 1);
     const asked = !!(o.camera || o.item || (o.items || []).length || (o.level !== undefined && o.level !== null));
@@ -507,7 +653,7 @@ class Bim3D {
     await this.init();
     if (my !== this.req) return; // a newer request (e.g. Amber's fly-to) replaced this one
     this.root.querySelector(".bim-err")?.remove();
-    if (o.refresh !== false) { try { const d = await fetch("/api/bim/items").then((x) => x.json()); this.setItems(d.items); } catch (e) { /* keep old */ } }
+    if (o.refresh !== false) await this.refreshItems();
     if (my !== this.req) return;
     if (o.camera) return this.showCamera(o.camera);
     if (o.gate) return this.showGate(o.gate);
@@ -518,6 +664,7 @@ class Bim3D {
   }
 
   async showLevel(lv) {
+    this.setCamMode(false);
     this.clearFocus(); this.setLevel(lv);
     const c = this.center, y = lv * this.model.floor_h, t = new THREE.Vector3(c.x - 3, y, c.z + 3);
     await this.flyTo(t, this.fit(t, new THREE.Vector3(-0.36, 1.0, 0.8), lv ? 53 : 66), 1300);
@@ -528,6 +675,7 @@ class Bim3D {
     if (cam) return this.showCamera(cam.id);
     const gt = (this.model?.gates || []).find((g) => g.id === gateId);
     if (!gt) return;
+    this.setCamMode(false);
     this.clearFocus();
     this.setLevel(0);
     this.root.querySelector(`.bim-levels button[data-gate="${gateId}"]`)?.classList.add("on");
@@ -535,18 +683,21 @@ class Bim3D {
     this.pip({ id: gt.id, name: gt.label, covers_name: gt.label, video: gt.video }, gt.label, { gate: gt, hasCamera: false });
   }
 
-  async showCamera(id) {
+  async showCamera(id, { rack = null, autoPlay = false } = {}) {
     const f = await fetch(`/api/bim/focus?camera=${encodeURIComponent(id)}`).then((x) => (x.ok ? x.json() : null));
     if (!f) return;
     this.clearFocus();
     const cam = this.model.cameras.find((c) => c.id === id) || f.camera;
     if (f.camera?.video && !cam.video) cam.video = f.camera.video;
     const lv = cam.level;
-    this.setLevel(lv); this.followList(lv);
-    if (cam.covers) this.root.querySelector(`.bim-levels button[data-gate="${cam.covers}"]`)?.classList.add("on");
+    this.setLevel(lv); this.followList(lv); this.markCam(id);
+    if (cam.covers && !this.camMode) this.root.querySelector(`.bim-levels button[data-gate="${cam.covers}"]`)?.classList.add("on");
+    if (!this.camMode) this.root.querySelector(`.bim-levels button[data-cam="${cam.id}"]`)?.classList.add("on");
     const sp = f.space, a = f.anchor;
-    const tx = sp ? (sp.x0 + sp.x1) / 2 : a.x, tz = sp ? (sp.z0 + sp.z1) / 2 : a.z, ty = lv * this.model.floor_h + 1;
-    const size = sp ? Math.max(sp.x1 - sp.x0, sp.z1 - sp.z0) : 10;
+    const tx = rack ? (rack.x0 + rack.x1) / 2 : sp ? (sp.x0 + sp.x1) / 2 : a.x;
+    const tz = rack ? (rack.z0 + rack.z1) / 2 : sp ? (sp.z0 + sp.z1) / 2 : a.z;
+    const ty = lv * this.model.floor_h + 1;
+    const size = rack ? 10 : sp ? Math.max(sp.x1 - sp.x0, sp.z1 - sp.z0) : 10;
     const from = new THREE.Vector3(...cam.pos), look = new THREE.Vector3(...cam.look);
     const dir = from.clone().sub(look).setY(0).normalize();
     if (!dir.lengthSq()) dir.set(-1, 0, 1).normalize();
@@ -554,7 +705,7 @@ class Bim3D {
     if (cam.frustum) { cam.frustum.material.userData.base = 0.16; cam.frustum.material.opacity = 0.16; }
     await this.flyTo(new THREE.Vector3(tx, ty, tz), pos);
     const gate = (this.model?.gates || []).find((g) => g.id === cam.covers);
-    this.pip(cam, sp ? sp.label : a.label, { gate, hasCamera: true });
+    this.pip(cam, rack ? rack.label : sp ? sp.label : a.label, { gate, hasCamera: true, autoPlay: autoPlay || cam.kind === "aisle" });
   }
 
   async showItem(id, { fly = true, others = [] } = {}) {
@@ -565,6 +716,7 @@ class Bim3D {
     const tgt = p ? new THREE.Vector3(p.x, p.y, p.z) : r ? new THREE.Vector3(...r.points[r.points.length - 1]) : null;
     if (!tgt) return;
     const lv = Math.max(0, Math.floor(tgt.y / this.model.floor_h));
+    this.setCamMode(false);
     this.clearFocus();
     if (fly) await this.home(true);
     this.setLevel(lv); // cut away every floor above it, for the ground floor too
@@ -586,19 +738,22 @@ class Bim3D {
       <div class="small muted">Should be: ${esc(it.should_be || "-")}${it.confidence != null && seen ? ` · confidence ${Number(it.confidence).toFixed(2)}` : ""}</div>
       ${it.spread ? '<div class="small muted">Shaded circle: only seen passing there, not on a shelf.</div>' : ""}
       ${others.length ? `<div class="small" style="margin-top:6px">Also matching: ${others.map((o) => { const x = this.items.find((i) => i.id === o); return `<button class="link bim-other" data-id="${esc(o)}">${esc(x ? (x.title !== it.title ? x.title : x.place_name || x.should_be || x.title) : o)}</button>`; }).join(" · ")}</div>` : ""}
+      <div class="bim-proof"></div>
       <div class="row" style="margin-top:8px">${it.clip ? '<button class="primary bim-clip">▶ Clip</button>' : ""}${it.on_map === false ? "" : '<button class="bim-map">🗺 2D map</button>'}</div>`;
     box.classList.remove("hidden");
+    window.challanProof?.(box.querySelector(".bim-proof"), it.id);
     box.querySelector(".bim-x").onclick = () => box.classList.add("hidden");
     const clip = box.querySelector(".bim-clip"); if (clip) clip.onclick = () => window.bimHooks?.clip?.(it.clip, it.title);
     const map = box.querySelector(".bim-map"); if (map) map.onclick = () => window.bimHooks?.map?.(it);
     box.querySelectorAll(".bim-other").forEach((b) => (b.onclick = () => this.showItem(b.dataset.id, { fly: true, others: [it.id, ...others.filter((o) => o !== b.dataset.id)] })));
   }
-  pip(cam, where, { gate = null, hasCamera = true } = {}) {
+  pip(cam, where, { gate = null, hasCamera = true, autoPlay = false } = {}) {
     const box = this.root.querySelector(".bim-pip");
     const videoUrl = cam.video || gate?.video || null;
     const showModes = !!(videoUrl && hasCamera);
+    let mode = videoUrl && (!hasCamera || cam.kind === "gate") ? "video" : "live";
     box.innerHTML = `<div class="row small"><span class="live-dot"></span><b>${esc(cam.name)}</b><span class="spacer"></span>
-      ${showModes ? `<span class="seg bim-pip-mode"><button data-mode="video" class="on">Video</button><button data-mode="live">CCTV</button></span>` : ""}
+      ${showModes ? `<span class="seg bim-pip-mode"><button data-mode="live"${mode === "live" ? ' class="on"' : ""}>CCTV</button><button data-mode="video"${mode === "video" ? ' class="on"' : ""}>Video</button></span>` : ""}
       <button class="icon-btn bim-x" aria-label="Close">✕</button></div>
       <div class="bim-pip-frame"></div>
       <div class="small muted"><span class="bim-pip-state">Checking camera…</span> Covers ${esc(where || cam.covers_name)}.</div>`;
@@ -606,7 +761,7 @@ class Bim3D {
     const frame = box.querySelector(".bim-pip-frame");
     const dot = box.querySelector(".live-dot"), state = box.querySelector(".bim-pip-state");
     this.stopPip();
-    let alive = true, live = false, mode = videoUrl ? "video" : "live";
+    let alive = true, live = false, startedOnce = false, lastItemsSync = 0;
     const stopVideo = () => {
       const v = frame.querySelector("video");
       if (v) { v.pause(); v.removeAttribute("src"); v.load(); }
@@ -619,7 +774,7 @@ class Bim3D {
       stopVideo();
       live = false;
       dot.classList.add("on");
-      state.textContent = "Gate 1 video.";
+      state.textContent = `${cam.name} video.`;
       frame.innerHTML = `<video src="${esc(videoUrl)}" controls autoplay loop muted playsinline preload="metadata"></video>`;
     };
 
@@ -635,12 +790,20 @@ class Bim3D {
           const c = ((await fetch("/api/cameras").then((x) => x.json())).cameras || []).find((x) => x.id === cam.id);
           const st = c ? c.status || "" : "unknown";
           live = st === "live";
+          if (autoPlay && !startedOnce && !live && (st.startsWith("ready") || st.startsWith("paused") || st.startsWith("ended"))) {
+            startedOnce = true;
+            fetch(`/api/cameras/${cam.id}/play`, { method: "POST" }).catch(() => {});
+          }
           dot.classList.toggle("on", live);
           const ended = st.startsWith("ended"), ready = st.startsWith("ready") || st.startsWith("paused");
-          state.textContent = live ? "Live." : ended ? "Video ended, showing its last frame." : ready ? "Camera not playing." : `Camera ${st}.`;
+          state.textContent = live ? "Live (bounding boxes)." : ended ? "Video ended, showing its last frame." : ready ? "Camera not playing." : `Camera ${st}.`;
           play.textContent = ended ? "↻ Replay" : "▶ Play";
-          play.title = ended ? "Plays the video again from the start. Its demo alerts fire again, same as Replay on the camera tile." : "Start this camera";
+          play.title = ended ? "Plays the video again from the start, and the camera reads it again." : "Start this camera";
           play.classList.toggle("hidden", live || !(ended || ready));
+          if (live && Date.now() - lastItemsSync > 2000) {
+            lastItemsSync = Date.now();
+            this.refreshItems();
+          }
         } catch (e) { /* keep last state */ }
         setTimeout(check, 1500);
       };
@@ -672,24 +835,34 @@ class Bim3D {
 
   toolbar() {
     const lv = this.root.querySelector(".bim-levels");
+    if (!this.root.querySelector(".bim-sync")) {
+      const sync = Object.assign(document.createElement("span"), { className: "bim-sync", title: "Items move here as the cameras see them" });
+      sync.innerHTML = '<i class="live-dot on"></i><span>Live Sync</span>';
+      lv.after(sync);
+    }
     const g1 = (this.model.gates || []).find((g) => g.id === "GATE-1");
+    const aisleCam = (this.model.cameras || []).find((c) => c.id === "CAM-AISLE-2");
     lv.innerHTML = `<button data-lv="all" class="on">All</button>` + this.model.levels.map((l) => `<button data-lv="${l.level}">${esc(l.level === 0 ? "Ground" : "L" + l.level)}</button>`).join("")
-      + (g1 ? `<button data-gate="GATE-1" title="Fly to Gate 1 and open its video">Gate 1</button>` : "");
+      + `<button data-cams title="Show every camera on the site">📷 Cameras</button>`
+      + (g1 ? `<button data-gate="GATE-1" title="Fly to Gate 1 and open its video">Gate 1</button>` : "")
+      + (aisleCam ? `<button data-cam="CAM-AISLE-2" title="Fly to Level 2 storage aisle (L2-B3/B4) and open CCTV">L2 Aisle</button>` : "");
     lv.querySelectorAll("button[data-lv]").forEach((b) => (b.onclick = () => {
       this.listLevel = b.dataset.lv === "all" ? null : +b.dataset.lv; this.renderList(); // the list follows the floor buttons
       return this.listLevel == null ? this.home(true) : this.showLevel(this.listLevel);
     }));
     const g1Btn = lv.querySelector("button[data-gate]");
     if (g1Btn) g1Btn.onclick = () => this.showGate("GATE-1");
+    const aisleBtn = lv.querySelector("button[data-cam]");
+    if (aisleBtn) aisleBtn.onclick = () => this.showCamera("CAM-AISLE-2", { autoPlay: true });
+    lv.querySelector("button[data-cams]").onclick = () => this.showCameras();
     const side = this.root.querySelector(".bim-side"), bar = document.createElement("div");
-    bar.className = "bim-cams";
-    bar.innerHTML = `<div class="small muted">Cameras</div>` + this.model.cameras.map((c) => `<button data-cam="${esc(c.id)}">📷 ${esc(c.name.replace(/ camera\b/, ""))}</button>`).join("");
-    bar.querySelectorAll("button").forEach((b) => (b.onclick = () => this.showCamera(b.dataset.cam)));
-    side.prepend(bar);
+    bar.className = "bim-camlist";
+    side.prepend(bar); this.camCards();
     const q = this.root.querySelector(".bim-q");
-    q.onkeydown = (e) => {
+    q.onkeydown = async (e) => {
       if (e.key !== "Enter") return;
       const v = q.value.trim().toLowerCase(); if (!v) return;
+      await this.refresh();
       const hit = this.items.find((i) => i.id.toLowerCase() === v) || this.items.find((i) => i.title.toLowerCase().includes(v));
       const at = hit ? [] : this.items.filter((i) => (i.place_name || "").toLowerCase() === v || (/^(shelf )?[a-z]\d$/.test(v) && (i.place_name || "").toLowerCase().endsWith(`shelf ${v.slice(-2)}`)));
       if (hit) this.showItem(hit.id); else if (at.length) this.showItem(at[0].id, { others: at.slice(1).map((i) => i.id) }); else window.bimHooks?.say?.(`where is ${q.value.trim()}`);
@@ -704,17 +877,22 @@ class Bim3D {
     if (head) head.textContent = `Items on ${lv == null ? "site" : lv ? "Level " + lv : "the ground floor"} (${shown.length})`;
     const rows = shown.sort((a, b) => (rank[a.status] ?? 4) - (rank[b.status] ?? 4));
     box.innerHTML = rows.map((i) => `<button class="bim-row" data-id="${esc(i.id)}"><span class="dot ${esc(i.status)}"></span><span class="t">${esc(i.title)}</span><span class="muted small">${esc(i.pos ? i.place_name : "not seen yet")}</span></button>`).join("");
-    box.querySelectorAll(".bim-row").forEach((b) => (b.onclick = () => this.showItem(b.dataset.id)));
+    box.querySelectorAll(".bim-row").forEach((b) => (b.onclick = () => this.open({ items: [b.dataset.id] })));
   }
 
   // Where labels would overlap, keep the more important one.
   declutter() {
-    const rank = (c) => (c.contains("you") ? 0 : c.contains("level") ? 1 : c.contains("store") || c.contains("plant") || c.contains("room") ? 2 : c.contains("cam") ? 1.5 : c.contains("rack") ? 4 : 3);
-    const els = [...this.labels.domElement.children].filter((e) => e.style.display !== "none");
+    const rank = (c) => (c.contains("you") || (this.allCams && c.contains("cam")) ? 0 : c.contains("level") ? 1 : c.contains("store") || c.contains("plant") || c.contains("room") ? 2 : c.contains("cam") ? 1.5 : c.contains("rack") ? 4 : 3);
+    const els = [...this.labels.domElement.children].filter((e) => e.style.display !== "none" && !(this.allCams && !/ (cam|level)\b/.test(e.className)));
     const box = els.map((e) => ({ e, r: e.getBoundingClientRect(), k: rank(e.classList) })).sort((a, b) => a.k - b.k);
     const kept = [];
     for (const b of box) {
-      const hit = kept.some((r) => b.r.left < r.right + 3 && b.r.right + 3 > r.left && b.r.top < r.bottom + 2 && b.r.bottom + 2 > r.top);
+      const was = parseFloat(b.e.style.marginTop) || 0, { left, right } = b.r, top = b.r.top - was, bottom = b.r.bottom - was;
+      const clash = (dy) => kept.some((r) => left < r.right + 3 && right + 3 > r.left && top + dy < r.bottom + 2 && bottom + dy + 2 > r.top);
+      // every camera must be named in the Cameras section: move its tag up or down instead of hiding it
+      const dy = (this.allCams && b.e.classList.contains("cam") ? [0, 24, -24, 48, -48, 72] : [0]).find((d) => !clash(d)) ?? null, hit = dy === null;
+      if (was !== (dy || 0)) b.e.style.marginTop = dy ? `${dy}px` : "";
+      b.r = { left, right, top: top + (dy || 0), bottom: bottom + (dy || 0) };
       b.e.style.opacity = hit ? "0" : "1"; b.e.style.visibility = hit ? "hidden" : "";
       if (!hit) kept.push(b.r);
     }
@@ -727,7 +905,7 @@ class Bim3D {
     const hit = ray.intersectObjects([...this.itemMeshes, ...this.camIcons, ...(this.gateMeshes || [])].filter((o) => { for (let q = o.parent; q; q = q.parent) if (!q.visible) return false; return !!o.parent; }), false)[0];
     if (!hit) return;
     const d = hit.object.userData;
-    if (d.kind === "item") this.showItem(d.item.id);
+    if (d.kind === "item") this.open({ items: [d.item.id] });
     if (d.kind === "camera") this.showCamera(d.cam.id);
     if (d.kind === "gate") this.showGate(d.gate.id);
   }
@@ -736,6 +914,7 @@ class Bim3D {
     const tick = (now) => {
       requestAnimationFrame(tick);
       if (!this.root.offsetParent) return; // tab hidden: no rendering
+      this.moveItems(Math.min(0.1, (now - (this.lastTick || now)) / 1000)); this.lastTick = now;
       this.anims = this.anims.filter((a) => { const t = Math.min(1, (now - a.start) / a.ms); a.step(t); if (t >= 1) { a.done && a.done(); return false; } return true; });
       if (this.pinRing) { const s = 1 + ((now / 900) % 1) * 2.2; this.pinRing.scale.set(s, s, s); this.pinRing.material.opacity = 0.6 * (1 - ((now / 900) % 1)); }
       if (this.pin && !this.anims.length) this.pin.rotation.y = now / 1200;

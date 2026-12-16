@@ -8,6 +8,7 @@ let liveCountStart = 0;
 let clipFile = null;
 let lastCode = "", lastAt = 0;
 const who = () => $("#who").value;
+{ const t = $(".theme-toggle.floating"); if (t) $(".mtop").appendChild(t); } // in the header, so it never covers a button
 
 if (!window.isSecureContext) $("#secure-note").textContent = "Camera needs HTTPS (start uvicorn with --ssl-keyfile/--ssl-certfile) or localhost.";
 try { if ("BarcodeDetector" in window) detector = new BarcodeDetector({ formats: ["qr_code"] }); } catch (e) { detector = null; }
@@ -23,9 +24,18 @@ function setMode(m0) {
   // Every tab can scan with the camera; Shared Perception streams the camera itself, so it owns it.
   $("#cam-wrap").classList.toggle("hidden", mode === "share");
   if (mode === "share") stopCam();
-  if (mode !== "share" && window.shareStop) shareStop(); // one camera user at a time; leaving the tab stops sharing
+  if (mode !== "share" && window.shareLeave) shareLeave(); // one camera user at a time; leaving the tab turns the photo camera off
   if (mode === "3d") withBim((b) => b.open({}).catch(bimFail));
   if (mode === "map" && !mMap.data) mMap.load();
+}
+
+// Upload a photo or video and get what it shows (codes, names, shelf markers). Nothing is recorded.
+async function readFile(file) {
+  const fd = new FormData(); fd.append("file", file, file.name);
+  let r; try { r = await fetch("/api/check/read", { method: "POST", body: fd }); } catch (e) { throw new Error("No answer from the server. Check the connection and try again."); }
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(typeof d.detail === "string" ? d.detail : "The file could not be read.");
+  return d;
 }
 
 async function decodeFrom(source, w, h) {
@@ -68,13 +78,45 @@ function announce(code) {
 }
 function showScan(i) {
   const b = $("#scan-last"); if (!b) return;
+  if (mode === "where" && /^KY[CS]1:/.test(i.code) && i.kind !== "unknown") { b.classList.add("hidden"); return; } // "Where am I?" gives the full answer
   b.className = `result ${i.kind === "unknown" ? "needs_human" : "ok"}`; b.style.padding = "10px 12px";
   b.innerHTML = `<b>${esc(i.code)}</b> · ${esc(i.answer)}`;
   if (navigator.vibrate) navigator.vibrate(i.kind === "unknown" ? [80, 60, 80] : 50);
 }
+// Rack-number OCR: the QR is decoded on the phone, but reading the printed rack sign needs the server's OCR.
+// When a box label is in view, send ONE frame (at most every 8 s per box). If a rack sign is in that frame, the server
+// compares it with the box's shelf, raises the alert and updates the 3D position. No rack in view: say nothing.
+const rackSeen = new Map();
+function rackCheck(code) {
+  const v = $("#video");
+  if (!code.startsWith("KYC1:") || !v.videoWidth || Date.now() - (rackSeen.get(code) || 0) < 8000) return;
+  rackSeen.set(code, Date.now());
+  const s = Math.min(1, 1600 / v.videoWidth), c = document.createElement("canvas");
+  c.width = Math.round(v.videoWidth * s); c.height = Math.round(v.videoHeight * s);
+  c.getContext("2d").drawImage(v, 0, 0, c.width, c.height);  // grab the frame now, upload after
+  c.toBlob(async (blob) => {
+    if (!blob) return;
+    const fd = new FormData();
+    fd.append("photo", blob, "frame.jpg"); fd.append("kind", "aisle"); fd.append("level", "0"); fd.append("actor", who());
+    try {
+      const r = await fetch("/api/shared/snap", { method: "POST", body: fd });
+      const j = await r.json();
+      if (!r.ok || !(j.racks || []).length) return;
+      const b = $("#scan-last"); if (!b) return;
+      const bad = j.needs_human;
+      b.className = `result ${bad ? "needs_human" : "ok"}`;
+      b.innerHTML = `<b>${esc(code)}</b> · rack ${esc(j.racks.map((x) => x.code + (x.known ? "" : " (not a site rack)")).join(", "))}` +
+        (j.items || []).map((i) => `<div style="margin-top:4px">${esc(i.answer)}${i.needs_human ? ` <b>${esc(i.human_action || "")}</b>` : ""}</div>`).join("") +
+        (j.image ? `<img src="${j.image}" alt="scanned frame with detections" style="width:100%;border-radius:10px;margin-top:6px">` : "");
+      if (navigator.vibrate) navigator.vibrate(bad ? [80, 60, 80] : 50);
+      if (mode === "3d" && bad) { const it = (j.items || []).find((i) => i.code); if (it) open3d({ items: [code.slice(5)] }); }  // show it where it really is
+    } catch (e) { /* offline or busy: the QR result above still stands */ }
+  }, "image/jpeg", 0.85);
+}
 // What a decoded code does depends on the tab; every code is also announced so the laptop dashboard follows along.
 async function tick() {
   const v = $("#video"); if (!v.videoWidth) return;
+  if (mode === "where") WhereAmI.look(v); // the printed shelf marker says where the person is
   const codes = (await decodeFrom(v, v.videoWidth, v.videoHeight)).map((c) => c.trim().toUpperCase()).filter((c) => LABEL_RE.test(c) || CODE_RE.test(c));
   for (const code of codes) {
     if (mode === "receive") {
@@ -84,28 +126,36 @@ async function tick() {
     if (code === lastCode && Date.now() - lastAt < (mode === "ask" ? 15000 : 4000)) continue; // Ask: don't re-ask while the label stays in view
     lastCode = code; lastAt = Date.now();
     const info = await announce(code);
+    if (mode === "map" || mode === "3d") rackCheck(code); // "where" has its own shelf check (whereami.js)
     if (mode === "damage") { if (code.startsWith("KYC1:")) $("#dm-code").value = code.slice(5); continue; }
     if (mode === "equip") { if (code.startsWith("KYE1:")) $("#eq-key").value = code; continue; }
-    if (mode === "map") {
+    if (mode === "map" || mode === "3d") {
       if (!info || info.kind === "unknown") continue;
-      if (info.kind === "place") setHereFrom(code); else if (info.pin_id) mMap.load(info.level ?? mMap.level, { pins: [info.pin_id] });
-      continue;
-    }
-    if (mode === "3d") {
-      if (!info || info.kind === "unknown") continue;
-      if (info.kind === "place") { withBim((b) => { b.from = info.place; b.open({ level: info.level }).catch(bimFail); }); }
+      const three = mode === "3d" || !info.has_map; // the 2D plan covers only a few levels; everything else is in 3D
+      if (!three) { if (info.kind === "place") setHereFrom(code); else if (info.pin_id) mMap.load(info.level ?? mMap.level, { pins: [info.pin_id] }); continue; }
+      if (mode === "map") showScan({ ...info, answer: `${info.answer} No 2D plan for level ${info.level} yet, so this is the 3D view.` });
+      if (info.kind === "place") withBim((b) => { if (info.has_map) b.from = info.place; setMode("3d"); b.open({ level: info.level }).catch(bimFail); });
       else if (info.pin_id) open3d({ items: [info.pin_id] });
       continue;
     }
     if (mode === "ask") { if (CODE_RE.test(code)) ask(`where is ${code}`); continue; }
+    if (mode === "where" && code.startsWith("KYS1:")) { WhereAmI.label(code); continue; }
+    if (mode === "where" && code.startsWith("KYC1:")) { await WhereAmI.setBox(code.slice(5)); continue; }
     if (mode === "where" && CODE_RE.test(code)) {
       const e = await api("/api/scan", { json: { code, source: "phone", actor: who() } });
-      $("#where-out").innerHTML = envHtml(e).replace('class="big" style="font-size:1.15rem', 'class="big" style="font-size:1.6rem');
+      WhereAmI.show(e);
       speak(e.answer);
       if (navigator.vibrate) navigator.vibrate(e.status === "ok" ? 60 : [80, 60, 80]);
     }
   }
 }
+
+// Equipment and room pickers follow the dataset (not a fixed list)
+api("/api/shared/demo_codes").then((d) => {
+  const eq = d.groups.equipment, rooms = d.groups.rooms;
+  if (eq.length) $("#eq-key").innerHTML = eq.map((e) => `<option value="${esc(e.code)}">${esc(e.title)}</option>`).join("");
+  if (rooms.length) $("#eq-room").innerHTML = rooms.map((r) => `<option value="${esc(r.code.slice(5))}">${esc(r.title)}</option>`).join("");
+}).catch(() => { /* keep the built-in options */ });
 
 // ---- receive ----
 (async () => {
@@ -117,7 +167,14 @@ function showCodes() { $("#rc-codes").innerHTML = [...seen.entries()].map(([c, o
 $("#rc-live").onclick = () => { seen.clear(); clipFile = null; liveCountStart = Date.now(); showCodes(); if (!stream) startCam(); };
 $("#rc-file").onchange = async (ev) => {
   const f = ev.target.files[0]; if (!f) return;
-  clipFile = f; seen.clear(); showCodes();
+  seen.clear(); showCodes();
+  if (!f.type.startsWith("video/")) { // a photo can show several boxes: the site server reads them all
+    clipFile = null; $("#rc-progress").textContent = `reading ${f.name}…`;
+    try { (await readFile(f)).items.filter((x) => x.kind !== "equipment").forEach((x) => seen.set(`KYC1:${x.id}`, 0)); showCodes(); $("#rc-progress").textContent = `${seen.size} boxes read from ${f.name}`; }
+    catch (e) { $("#rc-progress").textContent = e.message; }
+    ev.target.value = ""; return;
+  }
+  clipFile = f;
   const v = document.createElement("video"); v.muted = true; v.playsInline = true; v.src = URL.createObjectURL(f);
   await new Promise((r) => (v.onloadedmetadata = r));
   for (let t = 0; t < v.duration; t += 0.25) {
@@ -153,7 +210,7 @@ $("#eq-go").onclick = async () => {
   const fd = new FormData(); fd.append("key", $("#eq-key").value); fd.append("actor", who());
   if ($("#eq-photo").files[0]) fd.append("photo", $("#eq-photo").files[0]);
   $("#eq-out").innerHTML = '<span class="muted">reading nameplate…</span>';
-  const e = await api("/api/equipment/verify", { method: "POST", body: fd }); $("#eq-out").innerHTML = envHtml(e); speak(e.answer);
+  const e = await api("/api/equipment/verify", { method: "POST", body: fd }); $("#eq-out").innerHTML = envHtml(e) + `<details class="wa-more"><summary>Show JSON</summary><pre class="wa-pre" tabindex="0">${esc(JSON.stringify(e, null, 2))}</pre></details>`; speak(e.answer);
 };
 $("#eq-room-go").onclick = async () => {
   const e = await api("/api/equipment/room_check", { json: { key: $("#eq-key").value, room: $("#eq-room").value, actor: who() } });

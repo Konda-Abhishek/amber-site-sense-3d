@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Demo QR codes · Amber Site Sense</title>
+<style>
+  :root { --bg: #f7f8fa; --card: #fff; --ink: #14181f; --muted: #5b6573; --line: #dde1e7; --accent: #15803d; --warn: #b45309; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.45 system-ui, "Segoe UI", sans-serif; background: var(--bg); color: var(--ink); }
+  header { padding: 18px 20px 10px; max-width: 1200px; margin: 0 auto; }
+  h1 { margin: 0 0 4px; font-size: 22px; }
+  .muted { color: var(--muted); } .small { font-size: 13px; }
+  .bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; padding: 8px 20px 14px; max-width: 1200px; margin: 0 auto; }
+  .bar button, .bar select, .bar input[type=search] { font: inherit; padding: 7px 12px; border: 1px solid var(--line); background: var(--card); border-radius: 999px; color: var(--ink); }
+  .bar button.on { background: var(--ink); color: #fff; border-color: var(--ink); }
+  .bar label { display: inline-flex; gap: 6px; align-items: center; font-size: 13px; color: var(--muted); }
+  .guide { max-width: 1200px; margin: 0 auto 12px; padding: 0 20px; }
+  .guide table { border-collapse: collapse; width: 100%; background: var(--card); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; font-size: 13px; }
+  .guide td, .guide th { padding: 7px 12px; text-align: left; border-bottom: 1px solid var(--line); vertical-align: top; }
+  .guide th { background: #f0f2f5; font-weight: 600; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--w, 200px), 1fr)); gap: 14px; padding: 0 20px 40px; max-width: 1200px; margin: 0 auto; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px; text-align: center; break-inside: avoid; }
+  .card img { width: 100%; max-width: var(--q, 170px); height: auto; image-rendering: pixelated; }
+  .code { font: 600 13px ui-monospace, Consolas, monospace; margin-top: 4px; word-break: break-all; }
+  .title { font-weight: 600; margin-top: 2px; }
+  .hint { font-size: 12px; color: var(--muted); margin-top: 3px; }
+  .lv { display: inline-block; font-size: 11px; padding: 1px 8px; border-radius: 999px; background: #e7f5ec; color: var(--accent); margin-top: 4px; }
+  .lv.unk { background: #fdf0e0; color: var(--warn); }
+  .card.good { border-color: #86c9a0; } .card.bad { border-color: #e0a15a; }
+  .empty { padding: 30px 20px; text-align: center; color: var(--muted); grid-column: 1 / -1; }
+  @media print { .bar, .guide { display: none; } body { background: #fff; } .grid { grid-template-columns: repeat(3, 1fr); gap: 10px; padding: 0; } .card { border-color: #999; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Demo QR codes</h1>
+  <div class="muted small" id="summary">Loading the current dataset…</div>
+</header>
+<div class="bar">
+  <span id="tabs"></span>
+  <select id="level" aria-label="Level"><option value="">All levels</option></select>
+  <input type="search" id="q" placeholder="Search code or name" aria-label="Search">
+  <label><input type="checkbox" id="big"> Bigger QR (easier to scan off a screen)</label>
+  <button id="print">Print</button>
+</div>
+<div class="guide" id="guide"></div>
+<div class="grid" id="grid"></div>
+<script>
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const TABS = [["quick", "Quick test"], ["placement", "Rack OCR test"], ["cartons", "Boxes"], ["shelves", "Shelves"], ["rooms", "Rooms"], ["equipment", "Equipment"], ["passes", "Gate passes"]];
+let data = null, tab = "quick";
+const GUIDE = [
+  ["Phone tab", "Scan this", "What you should see"],
+  ["3D view", "Any box (KYC1:…)", "Flies to the box on its shelf and draws the route; the laptop follows if 'Follow phone scans' is on"],
+  ["3D view", "A shelf or room label", "Opens that level; works for all levels 0-4"],
+  ["Find it", "A box or shelf on level 2 or 3", "Pins it on the 2D plan"],
+  ["Find it", "A box or shelf on level 1 or 4", "Those levels have no 2D plan yet, so it shows the 3D view instead"],
+  ["Ask Amber", "Any box", "Asks 'where is …' and answers with sources and a 3D button"],
+  ["Where does this go?", "A box, or a gate pass", "Destination shelf, or the booking the pass belongs to"],
+  ["Shared Perception (camera stream)", "A box, in General / Receiving mode", "'Code seen' on the phone and in the laptop's Phone scans list"],
+  ["Hoist mode, level 3", "A box that belongs on another level", "Wrong-floor alert (needs two sightings 30 s apart)"],
+  ["Share → Take Photo & Scan (any mode but Gate)", "A card from the 'Rack OCR test' tab", "Reads the printed rack number (OCR) and the box QR together. Green card: 'stored on … (correct shelf)'. Red card: wrong-shelf flag, 'Move it to …'"],
+  ["Any tab", "Unknown box (KYC1:ZZ9999)", "Unmatched: not in any delivery record"],
+];
+function render() {
+  const list = tab === "quick" ? data.quick : data.groups[tab];
+  const lv = $("#level").value, q = $("#q").value.trim().toLowerCase();
+  const rows = list.filter((x) => (lv === "" || String(x.level) === lv) && (!q || x.code.toLowerCase().includes(q) || (x.title || "").toLowerCase().includes(q)));
+  $("#grid").innerHTML = rows.map((x) => x.kind === "placement" ? `<div class="card ${x.ok ? "good" : "bad"}"><img loading="lazy" alt="Rack ${esc(x.rack)} with box ${esc(x.code)}" src="/api/shared/placement.png?code=${encodeURIComponent(x.code)}&rack=${encodeURIComponent(x.rack)}">
+    <div class="title">${esc(x.title)}</div><span class="lv ${x.ok ? "" : "unk"}">${x.ok ? "should confirm" : "should be flagged"}</span>
+    <div class="hint">${esc(x.hint)}</div></div>` : `<div class="card"><img loading="lazy" alt="QR code ${esc(x.code)}" src="/api/shared/code.png?code=${encodeURIComponent(x.code)}">
+    <div class="code">${esc(x.code)}</div><div class="title">${esc(x.title)}</div>
+    ${x.level == null ? '<span class="lv unk">not in the data</span>' : `<span class="lv">Level ${x.level}</span>`}
+    <div class="hint">${esc(x.hint)}</div></div>`).join("") || '<div class="empty">Nothing matches.</div>';
+  $("#guide").innerHTML = tab === "quick" ? `<table>${GUIDE.map((r, i) => `<tr>${r.map((c) => (i ? `<td>${esc(c)}</td>` : `<th>${esc(c)}</th>`)).join("")}</tr>`).join("")}</table>` : "";
+  document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.t === tab));
+}
+fetch("/api/shared/demo_codes").then((r) => r.json()).then((d) => {
+  data = d;
+  const c = d.counts;
+  $("#summary").textContent = `${c.cartons} boxes · ${c.shelves} shelves · ${c.rooms} rooms · ${c.equipment} equipment tags · ${c.passes} gate passes, ${c.placement ?? 0} rack cards, levels ${d.levels.join(", ")}. Built from the live dataset, so it always matches. Open the phone page, tap Scan with camera, and point it at a code on this screen.`;
+  $("#tabs").innerHTML = TABS.map(([k, n]) => `<button data-t="${k}">${n}${k === "quick" ? "" : " (" + (c[k] ?? 0) + ")"}</button>`).join(" ");
+  $("#level").innerHTML += d.levels.map((l) => `<option value="${l}">Level ${l}</option>`).join("");
+  document.querySelectorAll("#tabs button").forEach((b) => (b.onclick = () => { tab = b.dataset.t; render(); }));
+  render();
+}).catch(() => { $("#summary").textContent = "Could not load the dataset. Is the server running?"; });
+$("#level").onchange = $("#q").oninput = () => data && render();
+$("#big").onchange = (e) => { document.documentElement.style.setProperty("--w", e.target.checked ? "340px" : "200px"); document.documentElement.style.setProperty("--q", e.target.checked ? "300px" : "170px"); };
+$("#print").onclick = () => window.print();
+</script>
+</body>
+</html>

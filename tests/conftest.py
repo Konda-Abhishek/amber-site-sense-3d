@@ -31,6 +31,9 @@ def site(tmp_path, monkeypatch):
     db.use_db(tmp_path / "t.db")
     clock.freeze(datetime(2026, 12, 3, 14, 0, 0))
     seed()
+    from app.vision import live_positions
+
+    live_positions.clear()
     yield tmp_path
     clock.unfreeze()
 
@@ -53,3 +56,16 @@ def alerts_of(type_: str):
 
     with session() as s:
         return list(s.exec(select(Alert).where(Alert.type == type_)).all())
+
+
+def see_all(monkeypatch, cams=None) -> None:
+    """The sample project's usual camera moments (tests/seen.py), as the Investigation Pack tests use them. Decoding
+    the real video files is switched off here (slow); it is tested on its own with a generated clip."""
+    from app import display
+    from app.amber.packs import investigations as P
+    from tests.seen import saw
+
+    monkeypatch.setattr(P, "_scan_file", lambda cam, codes, deadline: ([], None))
+    display.forget()
+    for cam in cams or ("CAM-GATE-1", "CAM-POV", "CAM-HOIST-3", "CAM-AISLE-2", "CAM-ROOM-L3PR"):
+        saw(cam)

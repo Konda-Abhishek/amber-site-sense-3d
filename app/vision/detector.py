@@ -28,6 +28,7 @@ class Detection:
     cls: str
     conf: float
     track_id: int | None = None
+    fill: float = 1.0  # share of the box that really is box-coloured (colour detector only)
 
 
 class Detector:
@@ -113,7 +114,8 @@ class ClassicDetector(Detector):
             if fill < 0.55 or not 0.25 < cw / ch < 4.0:
                 continue
             bb = (x / scale, y / scale, (x + cw) / scale, (y + ch) / scale)
-            dets.append(Detection(bb, "cardboard box", round(min(0.99, 0.5 + fill / 2), 2)))
+            dets.append(Detection(bb, "cardboard box", round(min(0.99, 0.5 + fill / 2), 2),
+                                  fill=cv2.contourArea(c) / float(cw * ch)))
         return self.tracker.update(dets)
 
 

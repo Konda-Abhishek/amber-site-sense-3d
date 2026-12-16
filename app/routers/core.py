@@ -38,6 +38,91 @@ def find_q(q: str) -> dict:
     return _dump(find.find_material(q))
 
 
+class PlaceIn(BaseModel):
+    code: str                      # the box: KYC1:HH5121 or HH5121
+    shelf: str | None = None       # picked by hand
+    marker_id: int | None = None   # ArUco marker read by the phone
+    label: str | None = None       # shelf QR label, KYS1:L2-B1
+    typed: bool = False            # the box code was typed, not scanned
+    actor: str = "RCV-01"
+    text: bool = False             # `shelf` was read from its printed name in a photo
+    save: bool = False             # False only answers; True records the place
+
+
+@router.get("/place/shelves")
+def place_shelves() -> dict:
+    from app.services import whereami
+
+    return {"shelves": whereami.shelves()}
+
+
+@router.post("/place/check")
+def place_check(body: PlaceIn) -> dict:
+    """'Where am I?': is this box on the right shelf? With save=true its place is recorded."""
+    from app.services import scanlocate, whereami
+
+    e = whereami.check(body.code[:40], body.shelf, body.marker_id, body.label, body.typed, body.actor, body.save,
+                       text=body.text)
+    if body.save and e.data.get("saved"):
+        scanlocate.announce(f"KYC1:{e.data['code']}", body.actor, "placed")  # open dashboards follow along
+    return _dump(e)
+
+
+# ---- photo / video upload (phone) -------------------------------------------------------------------------
+@router.get("/check/places")
+def check_places() -> dict:
+    from app.services import photocheck
+
+    return {"places": photocheck.places()}
+
+
+@router.post("/check/read")
+def check_read(file: UploadFile = File(...)) -> dict:
+    """What an uploaded photo or video shows: box / equipment codes or names, and shelf or room markers. Saves nothing."""
+    from app.services import photocheck
+
+    try:
+        return photocheck.read(file.file.read(photocheck.MAX_VIDEO + 1), file.filename or "", file.content_type or "")
+    except photocheck.BadFile as e:
+        raise HTTPException(422, str(e)) from e
+
+
+class CheckIn(BaseModel):
+    read_id: str = ""                  # from /check/read
+    item: str                          # one of its items, or a code the person typed
+    place: str | None = None           # shelf or room id
+    marker_id: int | None = None       # marker the phone (or an earlier upload) read at that place
+    label: bool = False                # the place came from a shelf QR label
+    text: bool = False                 # the place came from the shelf's printed name
+    actor: str = "RCV-01"
+    place_confirmed: bool = False      # the person chose between a marker in the photo and their own pick
+    taken_at: str | None = None
+    save: bool = False                 # False only answers; True records the place
+
+
+@router.post("/check/result")
+def check_result(body: CheckIn) -> dict:
+    """Accepted, not accepted or needs checking, with both challans. With save=true the place is recorded."""
+    from app.services import photocheck, scanlocate
+
+    e = photocheck.result(body.read_id, body.item[:40], body.place, body.save, body.taken_at, body.place_confirmed,
+                          body.marker_id, body.label, body.text, body.actor)
+    if e.data.get("saved") and e.data["kind"] == "box":
+        scanlocate.announce(f"KYC1:{e.data['code']}", body.actor, "placed")
+    return _dump(e)
+
+
+@router.get("/challans/{item_id}")
+def challan_proof(item_id: str) -> dict:
+    """Where an item is, with its box challan and delivery challan as proof."""
+    from app.services import challans
+
+    p = challans.proof(item_id)
+    if p is None:
+        raise HTTPException(404, f"No item {item_id}")
+    return p
+
+
 @router.get("/goods")
 def goods_overview() -> dict:
     """What is placed, not placed, needs attention or is unknown (tracked items plus marked demo entries)."""
@@ -159,7 +244,10 @@ def scan(body: ScanIn) -> dict:
             sh = s.exec(select(Shelf).where(Shelf.marker_id == body.shelf_marker)).first()
             shelf_id = sh.id if sh else None
     e = find.where_does_this_go(code)
-    if e.status == "ok":
+    with session() as s:
+        c = s.exec(select(Carton).where(Carton.label_code == code)).first()
+    # Asking where a box goes says nothing about where it is: only a first sighting or a known shelf is recorded.
+    if e.status == "ok" and (shelf_id or c.last_seen_at is None):
         carton_rules.handle(carton_rules.CartonObservation(code=code, camera_id=f"PHONE:{body.actor}", source=body.source,
                                                            shelf_id=shelf_id, resting=bool(shelf_id), read_count=1))
     return _dump(e)

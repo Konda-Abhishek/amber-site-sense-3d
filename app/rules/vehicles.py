@@ -20,7 +20,7 @@ from app.models import (
 from app.plates import best_match, normalise, plate_hash, pretty, weighted_distance
 from app.services import lastmile
 from app.settings import S
-from app.vision import crops
+from app.vision import crops, live_positions
 
 log = logging.getLogger("vehicles")
 ACTIVE = ("scheduled", "pending_confirm")
@@ -34,6 +34,7 @@ class VehicleObservation:
     ocr_mean: float = 0.0
     frames: int = 0
     pass_code: str | None = None
+    pass_reads: int | None = None       # in how many pictures the gate pass QR was read (None: not counted)
     direction: str = "in"
     plate_crop: np.ndarray | None = None  # already cropped plate image (never a full frame)
     video_offset_s: float | None = None
@@ -73,7 +74,18 @@ def candidates(now: datetime | None = None) -> list[DeliveryBooking]:
         return [b for b in rows if b.status in ACTIVE and b.slot_start - win <= now <= b.slot_end + win]
 
 
+def _publish_sighting(e: Envelope, camera_id: str, gate_id: str | None, offset_s: float | None) -> Envelope:
+    d = e.data or {}  # ids only: a plate that matched no booking must not leave through the event stream
+    live_positions.sighting("vehicle", d.get("delivery_id") or d.get("booking_id"), camera_id, gate_id or None,
+                            d.get("status") or e.status, offset_s)
+    return e
+
+
 def handle_observation(obs: VehicleObservation) -> Envelope:
+    return _publish_sighting(_handle_observation(obs), obs.camera_id, obs.gate_id, obs.video_offset_s)
+
+
+def _handle_observation(obs: VehicleObservation) -> Envelope:
     """Decide what a finished vehicle observation at a gate means and act on it."""
     import time
     t0 = time.perf_counter()
@@ -129,6 +141,11 @@ def handle_observation(obs: VehicleObservation) -> Envelope:
         reason = "no plate or gate pass could be read"
 
     status = gate_status(confidence) if booking else "unmatched"
+    if booking and by_pass is not None and obs.pass_reads is not None:
+        # The pass decides who it is; how sure we are comes from how often it was read and how clear the plate was.
+        factors["pass_reads"] = obs.pass_reads
+        agree = 0.9 + 0.1 * obs.ocr_mean if plate else 0.9
+        confidence = round(min(0.99, (1 - 0.4 ** max(1, obs.pass_reads)) * agree), 3)
     if status == "ok" and booking:
         return _arrive(booking, obs, plate, confidence, factors, cam_src, t0)
     if status == "needs_human" and booking:
@@ -361,8 +378,9 @@ def confirm_match(read_id: int, delivery_id: str, confirm: bool, actor: str) -> 
         rr.match_status = "confirmed"
         s.add(rr)
         s.commit()
-    return _arrive(b, obs, r.plate_text, 1.0, {"human_confirmed": True, "confirmed_by": actor}, cam_src, __import__("time").perf_counter(),
-                   confirmed_by=actor, read=r)
+    e = _arrive(b, obs, r.plate_text, 1.0, {"human_confirmed": True, "confirmed_by": actor}, cam_src,
+                __import__("time").perf_counter(), confirmed_by=actor, read=r)
+    return _publish_sighting(e, r.camera_id, r.gate_id, None)
 
 
 # ---- background checks ---------------------------------------------------------------------

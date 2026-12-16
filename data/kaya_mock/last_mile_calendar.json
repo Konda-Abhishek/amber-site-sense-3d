@@ -1,82 +1,61 @@
 {
   "_MOCK": "MOCK Last Mile calendar. Kaya's real API is not public; Amber writes arrivals here.",
-  "generated_at": "2026-12-16T13:49:05+05:30",
+  "generated_at": "2026-12-16T14:26:16+05:30",
   "bookings": [
     {
       "booking_id": "BK-2211",
       "delivery_id": "DEL-2211",
       "carrier": "Coastline Freight (sample)",
       "gate": "GATE-1",
-      "slot_start": "2026-12-16T13:51:05+05:30",
-      "slot_end": "2026-12-16T14:19:05+05:30",
-      "status": "cannot_determine",
+      "slot_start": "2026-12-16T14:28:16+05:30",
+      "slot_end": "2026-12-16T14:56:16+05:30",
+      "status": "scheduled",
       "actual_arrival": null,
       "actual_gate": null,
-      "exceptions": [
-        {
-          "at": "2026-12-16T14:20:06+05:30",
-          "note": "Cannot determine whether DEL-2211 arrived: Gate 1 North camera was offline (0% uptime) during its 13:51-14:19 slot."
-        }
-      ],
-      "updated_by": "amber-site-sense",
-      "updated_at": "2026-12-16T14:20:06+05:30"
+      "exceptions": []
     },
     {
       "booking_id": "BK-2190",
       "delivery_id": "DEL-2190",
       "carrier": "Heavy Haul Co (sample)",
       "gate": "GATE-2",
-      "slot_start": "2026-12-16T13:54:05+05:30",
-      "slot_end": "2026-12-16T14:29:05+05:30",
-      "status": "cannot_determine",
+      "slot_start": "2026-12-16T14:31:16+05:30",
+      "slot_end": "2026-12-16T15:06:16+05:30",
+      "status": "scheduled",
       "actual_arrival": null,
       "actual_gate": null,
-      "exceptions": [
-        {
-          "at": "2026-12-16T14:34:59+05:30",
-          "note": "Cannot determine whether DEL-2190 arrived: Gate 2 South camera was offline (0% uptime) during its 13:54-14:29 slot."
-        }
-      ],
-      "updated_by": "amber-site-sense",
-      "updated_at": "2026-12-16T14:34:59+05:30"
+      "exceptions": []
     },
     {
       "booking_id": "BK-2230",
       "delivery_id": "DEL-2230",
       "carrier": "Volt Logistics (sample)",
       "gate": "GATE-2",
-      "slot_start": "2026-12-16T12:49:05+05:30",
-      "slot_end": "2026-12-16T13:48:05+05:30",
+      "slot_start": "2026-12-16T13:26:16+05:30",
+      "slot_end": "2026-12-16T14:25:16+05:30",
       "status": "not_arrived",
       "actual_arrival": null,
       "actual_gate": null,
       "exceptions": [
         {
-          "at": "2026-12-16T13:49:06+05:30",
-          "note": "DEL-2230 (Volt Logistics) has not arrived. Slot 12:49-13:48 at Gate 2 South has passed; no matching vehicle at any gate."
+          "at": "2026-12-16T14:26:20+05:30",
+          "note": "DEL-2230 (Volt Logistics) has not arrived. Slot 13:26-14:25 at Gate 2 South has passed; no matching vehicle at any gate."
         }
       ],
       "updated_by": "amber-site-sense",
-      "updated_at": "2026-12-16T13:49:06+05:30"
+      "updated_at": "2026-12-16T14:26:20+05:30"
     },
     {
       "booking_id": "BK-2245",
       "delivery_id": "DEL-2245",
       "carrier": "Metro Haulage (sample)",
       "gate": "GATE-1",
-      "slot_start": "2026-12-16T13:49:05+05:30",
-      "slot_end": "2026-12-16T14:34:05+05:30",
-      "status": "cannot_determine",
+      "slot_start": "2026-12-16T14:26:16+05:30",
+      "slot_end": "2026-12-16T15:11:16+05:30",
+      "status": "scheduled",
       "actual_arrival": null,
       "actual_gate": null,
-      "exceptions": [
-        {
-          "at": "2026-12-16T14:41:15+05:30",
-          "note": "Cannot determine whether DEL-2245 arrived: Gate 1 North camera was offline (0% uptime) during its 13:49-14:34 slot."
-        }
-      ],
-      "updated_by": "amber-site-sense",
-      "updated_at": "2026-12-16T14:41:15+05:30"
+      "exceptions": []
     }
   ]
 }

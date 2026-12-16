@@ -1,21 +1,32 @@
 # Point `source` at a video file, an RTSP URL, or a webcam index ("0").
-# `script:` = hard-coded demo outputs for that clip (vision bypassed; see app/vision/scripted.py).
-# Remove `script:` to run the real vision pipeline on the clip instead.
+# Every camera runs the real vision pipeline on its picture: nothing is replayed from a list.
+# *_real.mp4 = the same footage with readable QR codes and shelf markers on the boxes and racks.
 # `aliases:` are the words people use for a camera ("cctv 2", "south gate"); Amber matches them fuzzily.
 # Missing files show "no signal" on the dashboard. `loop: true` replays files.
 cameras:
-  - {id: CAM-GATE-1,    name: "Gate 1 North",       kind: gate,  level: 0, gate_id: GATE-1, zone_id: Z-GATE, source: videos/04_gate_vehicles.mp4, script: videos/04_gate_vehicles.script.json, aliases: ["cctv 1", "cam 1", "camera 1", "gate 1", "gate one", "north gate"],
+  - {id: CAM-GATE-1,    name: "Gate 1 North",       kind: gate,  level: 0, gate_id: GATE-1, zone_id: Z-GATE, source: videos/04_gate_vehicles.mp4, aliases: ["cctv 1", "cam 1", "camera 1", "gate 1", "gate one", "north gate"],
      enabled: true,  loop: true}
-  - {id: CAM-GATE-2,    name: "Gate 2 South",       kind: gate,  level: 0, gate_id: GATE-2, zone_id: Z-GATE, source: videos/gate2.mp4, script: videos/gate2.script.json,           aliases: ["cctv 2", "cam 2", "camera 2", "gate 2", "gate two", "south gate"],
+  - {id: CAM-GATE-2,    name: "Gate 2 South",       kind: gate,  level: 0, gate_id: GATE-2, zone_id: Z-GATE, source: videos/gate2.mp4, aliases: ["cctv 2", "cam 2", "camera 2", "gate 2", "gate two", "south gate"],
      enabled: true,  loop: true}
-  - {id: CAM-HOIST-3,   name: "Hoist landing L3",   kind: hoist, level: 3, zone_id: Z-L3,  source: videos/02_hoist_l3.mp4, script: videos/02_hoist_l3.script.json, aliases: ["cctv 3", "cam 3", "camera 3", "hoist", "hoist cam", "hoist camera", "level 3 hoist", "l3 hoist", "lift"],
+  - {id: CAM-HOIST-3,   name: "Hoist landing L3",   kind: hoist, level: 3, zone_id: Z-L3,  source: videos/02_hoist_l3_real.mp4, aliases: ["cctv 3", "cam 3", "camera 3", "hoist", "hoist cam", "hoist camera", "level 3 hoist", "l3 hoist", "lift"],
      enabled: true, loop: true,
-     in_direction: left_to_right, line: [0.5, 0.0, 0.5, 1.0]}
-  - {id: CAM-AISLE-2,   name: "Floor 2 Store aisle", kind: aisle, level: 2, facility_id: FAC-L2, zone_id: Z-L2, source: videos/06_forklift_aisle.mp4, script: videos/06_forklift_aisle.script.json, aliases: ["cctv 4", "cam 4", "camera 4", "aisle", "aisle cam", "store", "level 2 store", "l2 store", "forklift", "shelves", "racking"],
+     in_direction: left_to_right, line: [0.52, 0.0, 0.52, 1.0],
+     # floor homography (app/vision/homography.py): dst = hoist landing bounds from bim.model(), camera looks west
+     homography: {src: [[0.30, 0.40], [0.70, 0.40], [0.95, 0.95], [0.05, 0.95]],
+                  dst: [[-3.4, 25.7], [-3.4, 22.3], [0.0, 22.3], [0.0, 25.7]]}}
+  - {id: CAM-HOIST-1,   name: "Hoist landing L1 (Tapo live)", kind: hoist, level: 1, zone_id: Z-L1, source: videos/08_tapo_hoist_live.mp4, aliases: ["cctv 8", "cam 8", "camera 8", "tapo", "level 1 hoist", "l1 hoist", "house cctv"],
+     enabled: true, loop: true,
+     in_direction: left_to_right, line: [0.65, 0.0, 0.65, 1.0],
+     homography: {src: [[0.20, 0.55], [0.95, 0.55], [0.98, 0.98], [0.15, 0.98]],
+                  dst: [[-3.4, 25.7], [-3.4, 22.3], [0.0, 22.3], [0.0, 25.7]]}}
+  - {id: CAM-AISLE-2,   name: "Floor 2 Store aisle", kind: aisle, level: 2, facility_id: FAC-L2, zone_id: Z-L2, source: videos/06_aisle_l2_rack_real.mp4, aliases: ["cctv 4", "cam 4", "camera 4", "aisle", "aisle cam", "store", "level 2 store", "l2 store", "storage aisle", "shelf rack", "forklift", "shelves", "racking"],
+     enabled: true, loop: true,
+     # floor homography: dst = L2-STORE bounds from bim.model(), camera looks north
+     homography: {src: [[0.30, 0.35], [0.70, 0.35], [1.0, 1.0], [0.0, 1.0]],
+                  dst: [[0.0, 0.0], [59.7, 0.0], [59.7, 22.6], [0.0, 22.6]]}}
+  - {id: CAM-ROOM-L3PR, name: "L3 plant room",      kind: room,  level: 3, zone_id: Z-L3,  source: videos/05_install_room.mp4, aliases: ["cctv 5", "cam 5", "camera 5", "plant room", "plant room cam", "level 3 plant room", "chiller room", "room cam"],
      enabled: true, loop: true}
-  - {id: CAM-ROOM-L3PR, name: "L3 plant room",      kind: room,  level: 3, zone_id: Z-L3,  source: videos/05_install_room.mp4, script: videos/05_install_room.script.json, aliases: ["cctv 5", "cam 5", "camera 5", "plant room", "plant room cam", "level 3 plant room", "chiller room", "room cam"],
+  - {id: CAM-ENTRANCE,  name: "Site entrance road", kind: gate,  level: 0, zone_id: Z-GATE, source: videos/07_site_entrance.mp4, aliases: ["cctv 7", "cam 7", "camera 7", "entrance", "site entrance", "entrance road", "yard", "truck cam"],
      enabled: true, loop: true}
-  - {id: CAM-ENTRANCE,  name: "Site entrance road", kind: gate,  level: 0, zone_id: Z-GATE, source: videos/07_site_entrance.mp4, script: videos/07_site_entrance.script.json, aliases: ["cctv 7", "cam 7", "camera 7", "entrance", "site entrance", "entrance road", "yard", "truck cam"],
-     enabled: true, loop: true}
-  - {id: CAM-POV,       name: "Receiver POV (phone/glasses)", kind: pov, level: 0, zone_id: Z-GATE, source: videos/01_gate_pov.mp4, script: videos/01_gate_pov.script.json, aliases: ["cctv 6", "cam 6", "camera 6", "pov", "glasses", "receiver", "receiving", "phone cam", "body cam"],
+  - {id: CAM-POV,       name: "Receiver POV (phone/glasses)", kind: pov, level: 0, zone_id: Z-GATE, source: videos/01_gate_pov.mp4, aliases: ["cctv 6", "cam 6", "camera 6", "pov", "glasses", "receiver", "receiving", "phone cam", "body cam"],
      enabled: true, loop: true}

@@ -36,21 +36,10 @@ class FakeGemini:
 
 
 @pytest.fixture()
-def played(site):
-    from app import display
-    from app.settings import cameras_cfg
-    from app.vision.scripted import ScriptedPipeline, load
+def played(site, monkeypatch):
+    from tests.conftest import see_all
 
-    display.forget()
-    frame = np.zeros((720, 1280, 3), np.uint8)
-    for cam in cameras_cfg():
-        if cam.get("script"):
-            p = ScriptedPipeline(cam, load(cam["script"]))
-            p.start()
-            t, end = 0.0, max([e["t"] for e in p.events] + [0]) + 1
-            while t <= end:
-                p.process(frame, t)
-                t += 0.2
+    see_all(monkeypatch)
     return site
 
 
@@ -77,12 +66,12 @@ def test_no_key_means_code_workers(played, monkeypatch):
 
 
 def test_agents_investigate_and_the_coordinator_answers(played, gemini):
-    fake = gemini(FakeGemini(coordinator="DM0401 was last confirmed on L2-B1, not its shelf; move it back to L2-B2.",
+    fake = gemini(FakeGemini(coordinator="DM0401 was last confirmed on L2-B3, not its shelf; move it back to L2-B2.",
                              args_for=lambda n: {"box_codes": ["DM0401"]}))
     e = P.investigate_lost_box("DM0401")
     assert set(_modes(e).values()) == {"agent"}  # every camera worker and the scans worker was an agent
-    assert e.answer.startswith("DM0401 was last confirmed on L2-B1")  # the coordinator's words
-    assert e.data["journeys"][0]["last"]["shelf_id"] == "L2-B1"      # facts from the tools
+    assert e.answer.startswith("DM0401 was last confirmed on L2-B3")  # the coordinator's words
+    assert e.data["journeys"][0]["last"]["shelf_id"] == "L2-B3"      # facts from the tools
     ai = e.data["ai"]
     assert ai["mode"] == "agents" and ai["agents"] == 6 and ai["tokens"]["in"] > 0 and ai["cost_usd"] > 0
     agent_steps = [s for s in e.data["steps"] if s.startswith("🤖 Agent ")]
@@ -97,7 +86,7 @@ def test_an_agent_cannot_move_a_box_with_words(played, gemini):
     gemini(FakeGemini(finding="DM0401 is on shelf L4-D9.", coordinator="DM0401 is on L4-D9.",
                       args_for=lambda n: {"box_codes": ["DM0401"]}))
     e = P.investigate_lost_box("DM0401")
-    assert e.data["journeys"][0]["last"]["shelf_id"] == "L2-B1"  # positions come from tool results
+    assert e.data["journeys"][0]["last"]["shelf_id"] == "L2-B3"  # positions come from tool results
     assert "L4-D9" not in e.answer and e.answer.startswith(e.data["checked_answer"][:30])
     assert e.data["ai"]["coordinator"]["rejected"] == ["L4-D9"]
     assert any("not in the evidence" in s for s in e.data["steps"])
@@ -107,7 +96,7 @@ def test_an_agent_that_does_not_look_is_replaced(played, gemini):
     gemini(FakeGemini(call_tools=False, finding="Probably fine.", coordinator=""))
     e = P.investigate_lost_box("DM0401")
     assert set(_modes(e).values()) == {"code_fallback"}
-    assert e.data["journeys"][0]["last"]["shelf_id"] == "L2-B1"
+    assert e.data["journeys"][0]["last"]["shelf_id"] == "L2-B3"
     assert any(s.startswith("⚙") and "AI agent was unavailable" in s for s in e.data["steps"])
 
 
@@ -115,7 +104,7 @@ def test_network_failure_falls_back_and_still_answers(played, gemini):
     gemini(FakeGemini(fail=True))
     e = P.investigate_lost_box("DM0401")
     assert e.status == "ok" and set(_modes(e).values()) == {"code_fallback"}
-    assert e.data["ai"]["fallbacks"] == 5 and "Shelf B1" in e.answer
+    assert e.data["ai"]["fallbacks"] == 5 and "Shelf B3" in e.answer
     assert all("network down" in (w["fallback_reason"] or "") for w in e.data["workers"])
 
 
@@ -150,7 +139,7 @@ def test_dispute_agents(played, gemini):
 
 
 def test_live_events_stream_every_move(played, gemini):
-    gemini(FakeGemini(coordinator="DM0401 is on L2-B1.", args_for=lambda n: {"box_codes": ["DM0401"]}))
+    gemini(FakeGemini(coordinator="DM0401 is on L2-B3.", args_for=lambda n: {"box_codes": ["DM0401"]}))
     seen = []
     AG.LISTENERS.append(seen.append)
     try:

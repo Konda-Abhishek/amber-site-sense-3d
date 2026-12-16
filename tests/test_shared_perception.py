@@ -156,3 +156,148 @@ def test_scan_of_phone_seen_item_has_no_blank_location(client):
     client.post("/api/scan", json={"code": "KYC1:BV2401", "source": "phone", "actor": "RCV-01"})
     d = client.post("/api/shared/scan", json={"code": "KYC1:BV2401"}).json()
     assert "last seen ." not in d["answer"] and "Level 2" in d["answer"]
+
+
+def test_every_dataset_label_resolves_and_levels_without_a_2d_plan_say_so(client):
+    """New dataset: boxes on levels 0-4, 29 shelves, rooms. Every code must resolve; 3D is the fallback when the 2D plan has no level."""
+    from app.services import sitemap
+
+    d = client.get("/api/shared/demo_codes").json()
+    assert d["counts"]["shelves"] >= 29 and d["levels"] == [0, 1, 2, 3, 4] and d["quick"]
+    for group in d["groups"].values():
+        for x in group:
+            if x["kind"] == "placement":
+                continue  # box + rack sign cards: the box inside is covered by the cartons group
+            r = client.post("/api/shared/scan", json={"code": x["code"]}).json()
+            assert r["kind"] == x["kind"], (x["code"], r)
+    shelf = client.post("/api/shared/scan", json={"code": "KYS1:L4-D5"}).json()  # not on the 2D plan
+    assert shelf["kind"] == "place" and shelf["level"] == 4 and shelf["has_map"] is False and 4 not in sitemap.levels()
+    box = next(x for x in d["groups"]["cartons"] if x["level"] == 4)
+    r = client.post("/api/shared/scan", json={"code": box["code"]}).json()
+    assert r["level"] == 4 and r["has_map"] is False and r["pin_id"]
+    on_plan = client.post("/api/shared/scan", json={"code": "KYS1:L2-B1"}).json()
+    assert on_plan["has_map"] is True
+    assert client.post("/api/shared/scan", json={"code": "KYC1:ZZ9999"}).json()["kind"] == "unknown"
+    assert client.get("/web/demo-qr.html").status_code == 200
+
+
+def test_code_png_only_draws_site_labels(client):
+    r = client.get("/api/shared/code.png", params={"code": "kyc1:bv2401"})
+    assert r.status_code == 200 and r.content[:8] == b"\x89PNG\r\n\x1a\n"
+    assert client.get("/api/shared/code.png", params={"code": "https://evil.example"}).status_code == 400
+
+
+# ---- snap: one photo, no session left running ----------------------------------------------------------------
+def _snap(client, jpeg: bytes, **form):
+    data = {"kind": "pov", "level": "0", "name": "Snap phone", "actor": "tester", **form}
+    return client.post("/api/shared/snap", data=data, files={"photo": ("p.jpg", jpeg, "image/jpeg")})
+
+
+def _assert_snap_shape(j):
+    for k in ("ok", "items", "image", "item_code", "detected_place", "expected_place", "needs_human"):
+        assert k in j
+    assert j["image"].startswith("data:image/jpeg;base64,")
+    for it in j["items"]:
+        for k in ("status", "answer", "confidence", "sources", "needs_human", "human_action"):
+            assert k in it
+
+
+def test_snap_valid_label_returns_annotated_result_and_leaves_no_session(client):
+    r = _snap(client, _qr_jpeg("KYC1:BF1201"))
+    assert r.status_code == 200
+    j = r.json()
+    _assert_snap_shape(j)
+    assert j["ok"] and j["item_code"] == "KYC1:BF1201"
+    assert any("BF1201" in i["answer"] for i in j["items"])
+    assert j["detected_place"]
+    assert client.get("/api/shared/sessions").json()["sessions"] == []  # nothing keeps streaming
+
+
+def test_snap_wrong_location_is_flagged(client):
+    # a hoist phone on level 3 photographing a level-4 box: wrong floor, a person must act
+    r = _snap(client, _qr_jpeg("KYC1:BV2401"), kind="hoist", level="3")
+    assert r.status_code == 200
+    j = r.json()
+    _assert_snap_shape(j)
+    assert j["item_code"] == "KYC1:BV2401"
+    assert j["expected_place"]
+    assert j["needs_human"] and any(i["needs_human"] and i["human_action"] for i in j["items"])
+    assert client.get("/api/shared/sessions").json()["sessions"] == []
+
+
+def test_snap_unreadable_inputs(client):
+    r = _snap(client, b"this is not an image")
+    assert r.status_code == 422 and "readable" in r.json()["detail"]
+    blank = _snap(client, _blank_jpeg())  # a real photo with nothing to read
+    assert blank.status_code == 200
+    j = blank.json()
+    _assert_snap_shape(j)
+    assert j["item_code"] is None and j["needs_human"]
+    assert j["items"][0]["status"] == "unmatched" and "Retake" in j["items"][0]["human_action"]
+    assert client.get("/api/shared/sessions").json()["sessions"] == []
+
+
+# ---- rack-number OCR on the demo placement cards ---------------------------------------------------------------
+def _card(client, code, rack):
+    r = client.get("/api/shared/placement.png", params={"code": code, "rack": rack})
+    assert r.status_code == 200 and r.content[:4] == b"\x89PNG"
+    img = cv2.imdecode(np.frombuffer(r.content, np.uint8), cv2.IMREAD_COLOR)
+    return cv2.imencode(".jpg", img)[1].tobytes()
+
+
+def test_demo_codes_include_correct_and_wrong_rack_cards(client):
+    cards = client.get("/api/shared/demo_codes").json()["groups"]["placement"]
+    assert any(c["ok"] for c in cards) and any(not c["ok"] for c in cards)
+    assert client.get("/api/shared/placement.png", params={"code": "KYS1:L2-B1", "rack": "L2-B1"}).status_code == 400
+    assert client.get("/api/shared/placement.png", params={"code": "KYC1:BV2401", "rack": "ZZ"}).status_code == 400
+
+
+def test_snap_reads_rack_number_and_confirms_correct_rack(client):
+    from app.models import Carton
+    from app.db import session
+    from sqlmodel import select
+
+    with session() as s:
+        c = s.exec(select(Carton).where(Carton.dest_shelf_id.is_not(None))).first()
+        code, rack = c.label_code, c.dest_shelf_id
+    j = _snap(client, _card(client, code, rack), kind="aisle", level=str(c.dest_level)).json()
+    assert [r["code"] for r in j["racks"]] == [rack] and j["racks"][0]["known"]
+    assert j["detected_place"] == f"Rack {rack}"
+    assert any("correct shelf" in i["answer"] for i in j["items"])
+
+
+def test_snap_flags_box_on_wrong_rack(client):
+    from app.models import Carton
+    from app.db import session
+    from sqlmodel import select
+
+    with session() as s:
+        c = s.exec(select(Carton).where(Carton.dest_shelf_id.is_not(None))).first()
+        code, dest = c.label_code, c.dest_shelf_id
+    wrong = "L2-B1" if dest != "L2-B1" else "L2-B3"
+    j = _snap(client, _card(client, code, wrong), kind="aisle", level="2").json()
+    assert j["racks"] and j["racks"][0]["code"] == wrong
+    bad = [i for i in j["items"] if i["needs_human"] and dest in (i["human_action"] or "")]
+    assert bad and j["needs_human"] and j["expected_place"]
+
+
+def test_wrong_rack_photo_raises_alert_and_marks_box_misplaced_in_3d(client):
+    from sqlmodel import select
+
+    from app.db import session
+    from app.models import Carton
+    from app.services import bim
+    from tests.conftest import alerts_of
+
+    with session() as s:
+        c = s.exec(select(Carton).where(Carton.label_code == "KYC1:DR5131")).first()
+        dest = c.dest_shelf_id
+    wrong = "L0-G1" if dest != "L0-G1" else "L0-G2"
+    j = _snap(client, _card(client, "KYC1:DR5131", wrong), kind="aisle", level="0").json()
+    assert j["needs_human"]
+    assert len(alerts_of("wrong_shelf")) == 1
+    it = next(x for x in bim.items() if x["id"] == "DR5131")
+    assert it.get("misplaced") or it["status"] != "ok", it
+    # the live phone scan sends the same frame, so the same call repeated must not pile up duplicate alerts
+    _snap(client, _card(client, "KYC1:DR5131", wrong), kind="aisle", level="0")
+    assert len(alerts_of("wrong_shelf")) == 1

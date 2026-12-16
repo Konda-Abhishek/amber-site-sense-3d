@@ -6,9 +6,8 @@
 * delivery_dispute: records, gate count and after-receipt workers; the coordinator compares them with the claim.
 
 How the evidence is read:
-* "footage" is what a camera's clip shows. For a demo camera that is its script (the same events the dashboard
-  replays), labelled demo replay; for a recorded file the frames are sampled and QR-decoded; a live feed keeps no
-  recording, so it has no earlier footage to check.
+* "footage" is what a camera's recorded clip shows: its frames are sampled and QR-decoded for real. A live feed
+  keeps no recording, so it has no earlier footage to check.
 * "records" are sightings already in the database (camera, phone or map), with real site times.
 * Clip seconds are not site times: a footage hit has an offset, never a time of day.
 * A worker that is out of time, has no footage or fails reports that, and the others still count.
@@ -187,7 +186,7 @@ def _hit_words(h: dict[str, Any]) -> str:
 # ------------------------------------------------------------------------------------------------ one camera
 def _footage_label(cam: dict[str, Any]) -> str:
     kind = S._source_kind(cam)
-    return "demo replay" if kind == "script" else "recorded clip" if kind == "file" else "none"
+    return "recorded clip" if kind == "file" else "none"
 
 
 def scan_camera(cam: dict[str, Any], boxes: dict[str, int], since: datetime | None, until: datetime | None,
@@ -198,23 +197,6 @@ def scan_camera(cam: dict[str, Any], boxes: dict[str, int], since: datetime | No
     note = None
     if "footage" not in parts:
         footage = _footage_label(cam)
-    elif kind == "script":
-        from app.vision.scripted import load
-
-        footage = "demo replay"
-        clip = str(cam.get("source") or cam["script"])
-        for ev in load(cam["script"]).get("events", []):
-            if ev.get("type") == "carton" and _short(ev.get("code", "")) in boxes:
-                hits.append({"code": _short(ev["code"]), "kind": "footage", "offset_s": float(ev["t"]),
-                             "shelf_id": ev.get("shelf_id"), "resting": bool(ev.get("resting")),
-                             "direction": ev.get("direction"), "level": cam.get("level"), "clip": clip,
-                             "label": "demo replay"})
-            elif ev.get("type") == "pod":
-                for x in ev.get("codes") or []:
-                    if _short(x.get("code", "")) in boxes:
-                        hits.append({"code": _short(x["code"]), "kind": "footage", "event": "counted",
-                                     "offset_s": float(x.get("offset_s") or ev["t"]), "delivery_id": ev.get("delivery_id"),
-                                     "level": cam.get("level"), "clip": clip, "label": "demo replay"})
     elif kind == "file":
         footage = "recorded clip"
         found, note = _scan_file(cam, set(boxes), deadline)
@@ -453,8 +435,8 @@ def investigate_lost_box(item: str, since: str | None = None, until: str | None 
         answer += f" {more} more box{'es' if more > 1 else ''} not traced (limit {MAX_BOXES})."
     status = "ok" if found else "needs_human"
     human = None if found else "Nothing on the route shows it: check receiving and ask the floor supervisor."
-    replay_only = found and all(j["last"]["kind"] == "footage" for j in found)
-    confidence = 0.2 if not found else 0.55 if replay_only else 0.8 if all(j["last"].get("resting") for j in found) else 0.6
+    footage_only = found and all(j["last"]["kind"] == "footage" for j in found)
+    confidence = 0.2 if not found else 0.55 if footage_only else 0.8 if all(j["last"].get("resting") for j in found) else 0.6
     data = {"item": item, "boxes": list(boxes), "journeys": journeys, "workers": [_worker_row(r) for r in results],
             "window": {"since": clock.iso(since_dt), "until": clock.iso(until_dt), "capped": capped},
             "skipped_cameras": skipped, "offers": offers, "steps": steps, "read_only": True,
@@ -758,7 +740,7 @@ def delivery_dispute(delivery_id: str, claimed_count: int | None = None, claimed
         if not counted:
             return {"status": "not_seen", "hits": [], "counted": [], "short": [], "how": "no receipt count recorded"}
         return {"status": "found", "hits": [], "counted": list(counted), "short": [c for c in expected if c not in counted],
-                "how": "demo replay of the receiving clip, not yet recorded", "offsets": counted}
+                "how": "read from the receiving camera's recorded clip, not yet recorded as a count", "offsets": counted}
 
     def after(dl: float) -> dict[str, Any]:
         since = _aware(b.arrived_at, clock.now().tzinfo) if b and b.arrived_at else None
@@ -770,7 +752,7 @@ def delivery_dispute(delivery_id: str, claimed_count: int | None = None, claimed
                 continue
             for h in scan_camera(cam, boxes, since, None, dl)["hits"]:
                 found.setdefault(h["code"], []).append({**h, "camera": cam.get("name") or cam["id"]})
-        # per box: where it came to rest if anywhere, else the last thing seen; a record outranks a replay
+        # per box: where it came to rest if anywhere, else the last thing seen; a record outranks footage
         best = {code: max(hs, key=lambda h: (bool(h.get("resting") and h.get("shelf_id")), h["kind"] == "record",
                                              h.get("at") or "", h.get("offset_s") or 0.0))
                 for code, hs in found.items()}
@@ -897,7 +879,7 @@ ROLE_AFTER = "You are the after-receipt agent settling a supplier's claim about 
 COORD = (" Use only the facts given above the agents' reports; if an agent's report disagrees with the checked facts,"
          " the checked facts win. Do not add any box code, shelf, camera or time that is not in them. Write two or three"
          " short plain sentences, no lists. Keep every caution in the checked facts (for example a delivery the"
-         " records say has not arrived, or a count from a demo replay). Recommend only checking with a person or the"
+         " records say has not arrived, or a count read only from footage). Recommend only checking with a person or the"
          " follow-ups offered; never recommend changing records or stock yourself.")
 ROLE_COORD_INVESTIGATE = ("You coordinate camera agents investigating where a box went on a construction site. Tell the"
                           " site supervisor the box's path, where it was last confirmed, whether that is its assigned"

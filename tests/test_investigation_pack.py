@@ -4,7 +4,7 @@ from __future__ import annotations
 import time
 from datetime import timedelta
 
-import numpy as np
+import numpy as np  # noqa: F401  (the recorded-clip test writes frames)
 import pytest
 from fastapi.testclient import TestClient
 from sqlmodel import func, select
@@ -17,29 +17,11 @@ from app.db import session, write_lock
 from app.models import Alert, Carton, DeliveryIssue, Sighting, UnknownCode
 
 
-def _play(kinds: tuple[str, ...] | None = None) -> None:
-    """Play scripted demo clips through the real rules, like the dashboard does."""
-    from app import display
-    from app.settings import cameras_cfg
-    from app.vision.scripted import ScriptedPipeline, load
-
-    display.forget()
-    frame = np.zeros((720, 1280, 3), np.uint8)
-    for cam in cameras_cfg():
-        if not cam.get("script") or (kinds and cam.get("kind") not in kinds):
-            continue
-        p = ScriptedPipeline(cam, load(cam["script"]))
-        p.start()
-        end = max([e["t"] for e in p.events] + [0]) + 1
-        t = 0.0
-        while t <= end:
-            p.process(frame, t)
-            t += 0.2
-
-
 @pytest.fixture()
-def played(site):
-    _play()
+def played(site, monkeypatch):
+    from tests.conftest import see_all
+
+    see_all(monkeypatch)
     return site
 
 
@@ -63,7 +45,7 @@ def test_lost_box_rebuilds_the_journey_from_several_cameras(played):
     j = e.data["journeys"][0]
     assert e.status == "ok"
     assert [s["camera_id"] for s in j["stops"]] == ["CAM-POV", "CAM-AISLE-2"]  # receiving, then the L2 store aisle
-    assert j["last"]["shelf_id"] == "L2-B1" and "not its shelf" in e.answer and "L2-B2" in e.answer
+    assert j["last"]["shelf_id"] == "L2-B3" and "not its shelf" in e.answer and "L2-B2" in e.answer
     assert {"CAM-POV", "CAM-AISLE-2"} <= {s.id for s in e.sources if s.type == "camera_frame"}
     assert "Hoist landing L3" in j["not_seen_by"]
     assert e.data["offers"] == [{"label": "Ask to move DM0401 to L2-B2", "say": "move box DM0401 to shelf L2-B2"}]
@@ -85,13 +67,18 @@ def test_one_step_per_worker_plus_plan_and_merge(played):
     assert len(e.data["workers"]) == 5  # 4 cameras (the default limit) + phone/map scans
 
 
-def test_demo_footage_counts_before_the_clips_are_recorded(site):
-    _play(("pov",))  # only receiving has been recorded; the aisle clip is read as demo footage
+def test_recorded_footage_counts_before_anything_is_recorded(site, monkeypatch):
+    from tests.conftest import see_all
+
+    see_all(monkeypatch, ["CAM-POV"])  # only receiving has been recorded; the aisle clip is read from its video
+    monkeypatch.setattr(P, "_scan_file", lambda cam, codes, dl: ([
+        {"code": "DM0401", "kind": "footage", "offset_s": 4.8, "level": cam.get("level"), "clip": str(cam.get("source")),
+         "label": "recorded clip"}] if cam["id"] == "CAM-AISLE-2" else [], None))
     e = P.investigate_lost_box("DM0401")
     aisle = next(s for s in e.data["journeys"][0]["stops"] if s["camera_id"] == "CAM-AISLE-2")
     assert {h["kind"] for h in aisle["hits"]} == {"footage"}
     assert any(s.type == "video" and s.offset_s == 4.8 for s in e.sources)
-    assert "not site times" in e.answer and e.confidence < 0.8  # a replay alone is weaker evidence
+    assert "not site times" in e.answer
 
 
 def test_not_received_has_nothing_to_trace(site):
@@ -123,7 +110,7 @@ def test_a_slow_worker_times_out_and_the_rest_still_count(played, monkeypatch):
     e = P.investigate_lost_box("DM0401", budget_s=1)
     assert time.perf_counter() - t0 < 2.4  # the answer does not wait for the slow worker
     assert _worker(e, "CAM-HOIST-3")["status"] == "timeout"
-    assert e.status == "ok" and e.data["journeys"][0]["last"]["shelf_id"] == "L2-B1"
+    assert e.status == "ok" and e.data["journeys"][0]["last"]["shelf_id"] == "L2-B3"
     assert "Hoist landing L3" in e.data["journeys"][0]["unchecked"]
 
 
@@ -138,7 +125,7 @@ def test_a_failing_worker_is_reported_not_fatal(played, monkeypatch):
     monkeypatch.setattr(P, "scan_camera", broken)
     e = P.investigate_lost_box("DM0401")
     assert _worker(e, "CAM-POV")["status"] == "error"
-    assert e.status == "ok" and e.data["journeys"][0]["last"]["shelf_id"] == "L2-B1"
+    assert e.status == "ok" and e.data["journeys"][0]["last"]["shelf_id"] == "L2-B3"
 
 
 def test_camera_limit_is_applied_and_reported(played):

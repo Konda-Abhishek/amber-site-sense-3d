@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=Plus+Jakarta+Sans:wght@600;700&family=Red+Hat+Mono:wght@500;600&display=swap">
-<link rel="stylesheet" href="/web/styles.css?v=8">
+<link rel="stylesheet" href="/web/styles.css?v=15">
 </head>
 <body class="mobile">
 <header class="mtop">
@@ -30,12 +30,24 @@
     <div id="scan-last" class="result hidden" aria-live="polite" style="padding:10px 12px"></div>
   </section>
 
-  <section id="m-where" class="stack"><div id="where-out" class="muted">Point the rear camera at a carton label or a driver's gate pass. Only the decoded code leaves the phone.</div></section>
+  <section id="m-where" class="stack">
+    <label class="btn wa-up">Upload a photo or video <input type="file" id="wa-file" accept="image/*,video/*" class="sr-file"></label>
+    <p class="muted small" id="wa-filenote" aria-live="polite">A box QR, a printed ID or name, an equipment nameplate, a shelf marker or a shelf name. An uploaded file goes to the site server to be read and is not kept.</p>
+    <div id="wa-found"></div>
+    <div id="where-out" class="muted">Point the rear camera at a carton label or a driver's gate pass. When you scan, only the decoded code leaves the phone.</div>
+    <div class="wa-card stack">
+      <h2>Where am I?</h2>
+      <div id="wa-here" class="hidden"></div>
+      <div class="row wa-pick"><select id="wa-floor" aria-label="Floor"><option value="">Floor</option></select><select id="wa-shelf" aria-label="Shelf" disabled><option value="">Shelf</option></select></div>
+      <p class="muted small" id="wa-note" aria-live="polite">Point the camera at the shelf marker, or pick the shelf.</p>
+    </div>
+    <div class="row"><input id="wa-code" placeholder="No camera? Type the box code" aria-label="Box code" autocapitalize="characters" autocomplete="off" style="flex:1"><button id="wa-go">Check</button></div>
+  </section>
 
   <section id="m-receive" class="stack hidden">
     <label>Booking <select id="rc-del"></select></label>
     <div class="row"><button id="rc-live">Count live (camera)</button>
-      <label class="btn">Load POV clip <input type="file" id="rc-file" accept="video/*" class="hidden"></label></div>
+      <label class="btn">Load clip or photo <input type="file" id="rc-file" accept="video/*,image/*" class="hidden"></label></div>
     <div id="rc-progress" class="muted small"></div>
     <div id="rc-codes"></div>
     <div class="row"><button class="primary" id="rc-upload">Compare with delivery</button></div>
@@ -53,8 +65,8 @@
 
   <section id="m-equip" class="stack hidden">
     <label>Equipment <select id="eq-key"><option value="KYE1:CH2EQP">CH-2 chiller</option><option value="KYE1:SWGRA1">SWGR-A switchgear</option></select></label>
-    <label>Nameplate photo <input type="file" id="eq-photo" accept="image/*" capture="environment"></label>
-    <button class="primary" id="eq-go">Read nameplate &amp; verify serial</button>
+    <label>Photo of the nameplate, name or QR code <input type="file" id="eq-photo" accept="image/*"></label>
+    <button class="primary" id="eq-go">Read photo &amp; verify serial</button>
     <label>Install check: room <select id="eq-room"><option>L1-ELEC-01</option><option>L3-PR-01</option><option>L4-PR-01</option></select></label>
     <button id="eq-room-go">Check: is it in the right room?</button>
     <div id="eq-out"></div>
@@ -100,17 +112,47 @@
       <label style="flex:1" id="sh-gate-wrap" class="hidden">Gate <select id="sh-gate"><option>GATE-1</option><option>GATE-2</option></select></label>
     </div>
     <label>Device name <input id="sh-name" maxlength="40" placeholder="e.g. Receiver phone"></label>
-    <video id="sh-video" playsinline muted></video>
-    <div class="row"><button class="primary" id="sh-toggle">Start sharing</button><span class="muted small" id="sh-stat">idle</span></div>
+    <video id="sh-video" playsinline muted class="hidden"></video>
+    <img id="sh-shot" class="preview hidden" alt="Scanned photo with detections">
+    <div class="row" id="sh-bar">
+      <button class="primary" id="sh-toggle">📷 Open camera</button>
+      <button class="primary hidden" id="sh-snap">📸 Take Photo &amp; Scan</button>
+      <button class="hidden" id="sh-retake">🔄 Take New Photo</button>
+      <button class="hidden" id="sh-confirm">✔ Save / Confirm</button>
+    </div>
+    <label class="small muted">No live camera? <input type="file" id="sh-file" accept="image/*" capture="environment"></label>
+    <div class="muted small" id="sh-stat" aria-live="polite">The camera is off. Open it to take one photo.</div>
     <div id="sh-hud" class="stack" aria-live="polite"></div>
+    <section class="card stack" id="sh-amber" aria-label="Ask Amber about this scan">
+      <div class="row" style="justify-content:space-between"><b>Ask Amber</b>
+        <label class="small muted"><input type="checkbox" id="sh-tts"> read answers aloud</label></div>
+      <div class="muted small" id="sh-amber-ctx">Take a photo and Amber will know what you scanned.</div>
+      <div class="row" id="sh-chips" style="flex-wrap:wrap;gap:6px">
+        <button class="chip-btn" data-q="Is this in the right place?">Is this in the right place?</button>
+        <button class="chip-btn" data-q="Where does this go?">Where does this go?</button>
+        <button class="chip-btn" data-q="What should I do next?">What should I do next?</button>
+        <button class="chip-btn" data-q="Notify the supervisor">Notify the supervisor</button>
+        <button class="chip-btn" data-q="Blink its shelf">Blink its shelf</button>
+        <button class="chip-btn" data-q="Report damage on this: damaged, seen in scan photo">Report damage on this</button>
+      </div>
+      <div class="chat" id="sh-chat" style="max-height:45vh;overflow:auto"></div>
+      <div class="row"><input id="sh-ask-in" placeholder="or type: is this right?"><button id="sh-ask-go">Ask</button></div>
+      <button class="talk" id="sh-talk">Hold to talk</button>
+    </section>
   </section>
 </main>
 <script type="importmap">{"imports": {"three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 <script src="/web/vendor/jsQR.js"></script>
-<script src="/web/common.js?v=6"></script>
-<script src="/web/map.js"></script>
-<script src="/web/m.js?v=6"></script>
-<script src="/web/share.js?v=6"></script>
-<script type="module" src="/web/bim.js?v=6"></script>
+<script src="/web/vendor/aruco-cv.js"></script>
+<script src="/web/vendor/aruco.js"></script>
+<script src="/web/vendor/aruco-4x4-50.js"></script>
+<script src="/web/markers.js?v=1"></script>
+<script src="/web/common.js?v=11"></script>
+<script src="/web/proof.js?v=1"></script>
+<script src="/web/map.js?v=10"></script>
+<script src="/web/m.js?v=10"></script>
+<script src="/web/whereami.js?v=3"></script>
+<script src="/web/share.js?v=9"></script>
+<script type="module" src="/web/bim.js?v=16"></script>
 </body>
 </html>

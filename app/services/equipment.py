@@ -102,7 +102,20 @@ def verify_serial(key: str, serial: str | None, model: str | None = None, ocr_co
     return ev
 
 
-def room_check(key: str, room_id_or_code: str, source: dict[str, Any] | None = None, actor: str = "camera") -> Envelope:
+def room_check(key: str, room_id_or_code: str, source: dict[str, Any] | None = None, actor: str = "camera",
+               confidence: float = 0.97, factors: dict[str, Any] | None = None) -> Envelope:
+    from app.vision import live_positions
+
+    ev = _room_check(key, room_id_or_code, source, confidence, factors)
+    d, src = ev.data or {}, source or {}
+    status = "unmatched" if ev.status == "unmatched" else "staged" if d.get("match") else "wrong_room"
+    live_positions.sighting("equipment", d.get("equipment") or key, src.get("id"), d.get("seen_room"), status,
+                            src.get("offset_s"))
+    return ev
+
+
+def _room_check(key: str, room_id_or_code: str, source: dict[str, Any] | None, confidence: float,
+                factors: dict[str, Any] | None) -> Envelope:
     t0 = time.perf_counter()
     e = find(key)
     with session() as s:
@@ -124,7 +137,7 @@ def room_check(key: str, room_id_or_code: str, source: dict[str, Any] | None = N
             x.installed_room_id, x.status = room.id, "staged" if x.status != "installed" else x.status
             s.add(x)
             s.commit()
-        return env("ok", f"{e.tag} is in {room.id}, its scheduled install room.", confidence=0.97, sources=src,
+        return env("ok", f"{e.tag} is in {room.id}, its scheduled install room.", confidence=confidence, factors=factors or {}, sources=src,
                    data={**data, "match": True}, started=t0, models=["wechat_qrcode", "aruco"])
     with write_lock, session() as s:
         x = s.get(Equipment, e.id)
@@ -136,7 +149,7 @@ def room_check(key: str, room_id_or_code: str, source: dict[str, Any] | None = N
     _ofci_writeback(sx)
     msg = (f"{e.tag} {e.description.replace(e.tag, '').strip() or 'unit'} (serial {serial}) is in {room.id}. "
            f"It is scheduled for {e.install_room_id}. Stop install.")
-    ev = env("ok", msg, confidence=0.97, sources=src, data={**data, "match": False}, started=t0,
+    ev = env("ok", msg, confidence=confidence, factors=factors or {}, sources=src, data={**data, "match": False}, started=t0,
              models=["wechat_qrcode", "aruco"])
     alerts.raise_alert("wrong_room", msg, envelope=ev, equipment_id=e.id, camera_id=(source or {}).get("id"),
                        zone_ids=[routing.zone_for_level(room.level), routing.zone_for_level(target.level if target else None)])
@@ -146,7 +159,17 @@ def room_check(key: str, room_id_or_code: str, source: dict[str, Any] | None = N
 def verify_photo(img: np.ndarray, key: str | None, photo_path: str | None, actor: str = "phone") -> Envelope:
     from app.vision import nameplate
 
+    from app.services import photocheck
+
+    t0 = time.perf_counter()
+    unit, how = photocheck.unit_in(img)
     r = nameplate.read(img)
+    if unit and not r.get("serial"):  # a QR label or just the name: we know the unit, but there is no serial to verify
+        return env("needs_human", f"{how} read: {unit.description}. Its serial number is not in this photo.", confidence=0.5,
+                   sources=sources(unit), human_action="Upload the nameplate with the serial number, or type the serial.", started=t0,
+                   data={"equipment": unit.id, "tag": unit.tag, "expected_serial": unit.expected_serial,
+                         "install_room": unit.install_room_id}, models=[r.get("model_used", "ocr")])
+    key = unit.label_code if unit else key
     return verify_serial(key or r.get("serial") or "", r.get("serial") or None, r.get("model") or None,
                          float(r.get("confidence") or 0.0), photo_path, models=[r.get("model_used", "ocr")], actor=actor)
 

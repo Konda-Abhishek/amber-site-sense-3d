@@ -4,8 +4,7 @@
 
 `FileClipSource` (used now) serves frames from the camera's video file: the event's `offset_s` (the video time
 the rule fired at) is the anchor, so a clip is `[offset_s - before_s, offset_s + after_s]` of that file.
-Reading frames here never touches the camera worker: no scenario reset and no scripted events are fired, so
-watching a clip cannot change any record.
+Reading frames here never touches the camera worker, so watching a clip cannot change any record.
 
 Real cameras (RTSP) have no file to seek in. TODO, pick one when cameras go live:
   * NVR/VMS playback: ask the recorder for `[at - before_s, at + after_s]` (ONVIF Profile G
@@ -139,22 +138,12 @@ class NvrClipSource:
 CLIPS = FileClipSource()
 
 
-def render(camera_id: str, t: float, at: datetime | None = None, at_t: float | None = None,
-           highlight: list[float] | None = None, width: int = 960) -> bytes | None:
-    """One clip frame as JPEG, with the same overlay the live tile showed at that moment (read-only)."""
+def render(camera_id: str, t: float, highlight: list[float] | None = None, width: int = 960) -> bytes | None:
+    """One clip frame as JPEG, with the event's box marked when it is known (read-only)."""
     img = CLIPS.frame(camera_id, t)
     if img is None:
         return None
-    cam = next((c for c in cameras_cfg() if c["id"] == camera_id), None) or {"id": camera_id, "name": camera_id}
-    osd = at + __import__("datetime").timedelta(seconds=t - at_t) if at is not None and at_t is not None else None
-    if cam.get("script"):
-        from app.vision import scripted
-        from app.vision.worker import MANAGER
-
-        w = MANAGER.workers.get(camera_id)
-        results = list(getattr(getattr(w, "pipeline", None), "results", []) or [])
-        img = scripted.render_at(cam, img, t, results, osd_time=osd)
-    elif highlight:
+    if highlight:
         h, wd = img.shape[:2]
         x1, y1, x2, y2 = (int(highlight[0] * wd), int(highlight[1] * h), int(highlight[2] * wd), int(highlight[3] * h))
         cv2.rectangle(img, (x1, y1), (x2, y2), (0, 200, 255), max(3, wd // 400))
