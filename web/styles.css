@@ -487,10 +487,17 @@ table.kv td { padding: 4px 0; border-top: 0; font-size: 12px; word-break: break-
 .bim-side { background: #f4fbf6; border: 1px solid #cfe8d6; border-radius: var(--r-xl); padding: 10px; overflow-y: auto; height: calc(100vh - 210px); min-height: 420px; }
 .bim-label.cam { background: #14532d; color: #fff; border-color: #14532d; pointer-events: auto; cursor: pointer; }
 .bim-label.cam:hover { background: #15803d; }
-.bim-cams { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 12px; }
-.bim-cams > div { width: 100%; margin: 0 4px 2px; }
-.bim-cams button { font-size: 11px; line-height: 14px; padding: 5px 9px; border-radius: var(--r-full); background: #fff; border: 1px solid #cfe8d6; color: #14532d; }
-.bim-cams button:hover { border-color: #15803d; }
+.bim-label.cam.on { background: #f59e0b; border-color: #f59e0b; color: #1c1300; }
+.bim-camlist, .bim-side.cams > :not(.bim-camlist) { display: none; }
+.bim-side.cams > .bim-camlist { display: flex; flex-direction: column; gap: 6px; }
+.bim-camfloor { font-weight: 700; font-size: 12px; color: var(--bim-ink); margin: 6px 4px 0; }
+.bim-labels.only-cams .bim-label:not(.cam):not(.level) { display: none !important; }
+.bim-cam { display: grid; grid-template-columns: 84px minmax(0, 1fr); column-gap: 10px; align-content: center; justify-items: start; text-align: left; padding: 6px; border-radius: var(--r-md); background: #fff; border: 1px solid #cfe8d6; color: #161c23; }
+.bim-cam:hover { border-color: #15803d; }
+.bim-cam.on { border-color: #15803d; box-shadow: 0 0 0 2px #86c79b; }
+.bim-cam img { grid-row: 1 / span 2; width: 84px; height: 52px; object-fit: cover; border-radius: 8px; background: #0b0f0c; }
+.bim-cam .t { font-weight: 600; font-size: 12px; line-height: 16px; align-self: end; }
+.bim-cam .small { align-self: start; }
 .bim-list { display: flex; flex-direction: column; gap: 4px; }
 .bim-row { display: grid; grid-template-columns: 10px 1fr; gap: 2px 8px; align-items: center; text-align: left; border-radius: var(--r-md);
   border: 1px solid transparent; background: #fff; padding: 8px 10px; }
@@ -637,3 +644,5 @@ button.link.map-unseen { border: 0; background: none; padding: 0; color: inherit
 #wa-found { display: grid; gap: 8px; } #wa-found:empty { display: none; } #wa-found button { height: auto; min-height: 44px; white-space: normal; text-align: left; border-radius: var(--r-md); } #wa-found button.on { outline: 2px solid var(--primary); outline-offset: -2px; } #wa-found small { display: block; color: var(--muted); }
 #wa-proof .pf-says { display: none; } #wa-proof .pf-pic { height: 130px; }
 .wa-pre { max-height: 50vh; overflow: auto; background: var(--surface-low); border-radius: var(--r-md); padding: 12px; font: 500 12px/18px var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.mobile .bim-side.cams { max-height: 320px; }
