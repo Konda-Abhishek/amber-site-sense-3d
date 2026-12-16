@@ -6,7 +6,7 @@ const WhereAmI = (() => {
     unclear_reading: ["warn", "Not clear enough"], place_conflict: ["warn", "Which place is right?"], bad_time: ["warn", "Check the photo date"] };
   const DECISION = { accepted: "Accepted", not_accepted: "Not accepted", needs_checking: "Needs checking" };
   const READ = { qr: "QR code", equipment_qr: "QR code", label_text: "printed ID", nameplate: "nameplate text", name: "item name", typed: "typed code" };
-  const HOW = { aruco: "shelf marker scanned", shelf_qr: "shelf label scanned", manual: "picked by hand" };
+  const HOW = { aruco: "shelf marker scanned", shelf_qr: "shelf label scanned", manual: "picked by hand", shelf_text: "shelf name read" };
   let shelves = [], rooms = [], place = null, box = null, last = null, saved = false, turn = 0, seen = null, next = 0;
 
   const req = (save) => ({ code: box.code, typed: box.typed, actor: who(), save, ...(place ? place.send : {}) });
@@ -47,7 +47,7 @@ const WhereAmI = (() => {
       // no place yet: the usual "where does this go" scan also notes a box seen for the very first time
       if (!place && !save && !b.typed && !b.read) await api("/api/scan", { json: { code: `KYC1:${b.code}`, source: "phone", actor: who() } });
       const room = place && rooms.some((x) => x.id === place.id);
-      e = b.read || room ? await api("/api/check/result", { json: { read_id: b.read ? b.read.read_id : "", item: b.code, place: place ? place.id : null, marker_id: place ? place.send.marker_id ?? null : null, label: !!(place && place.send.label), place_confirmed: !!b.confirmed, taken_at: b.read && b.read.taken_at_from === "file" ? b.read.taken_at : null, actor: who(), save } })
+      e = b.read || room ? await api("/api/check/result", { json: { read_id: b.read ? b.read.read_id : "", item: b.code, place: place ? place.id : null, marker_id: place ? place.send.marker_id ?? null : null, label: !!(place && place.send.label), text: !!(place && place.send.text), place_confirmed: !!b.confirmed, taken_at: b.read && b.read.taken_at_from === "file" ? b.read.taken_at : null, actor: who(), save } })
         : await api("/api/place/check", { json: req(save) });
     } catch (err) { if (n === turn) fail(); return; }
     if (n !== turn) return; // a newer scan has answered already
@@ -96,7 +96,7 @@ const WhereAmI = (() => {
   }
 
   // ---- upload: a photo or video of the box, its name, a nameplate, or the shelf marker ----
-  const sendOf = (p) => (p.by === "aruco" ? { marker_id: p.marker_id } : { label: `KYS1:${p.id}` });
+  const sendOf = (p) => (p.by === "aruco" ? { marker_id: p.marker_id } : p.by === "shelf_text" ? { shelf: p.id, text: true } : { label: `KYS1:${p.id}` });
   const named = (x) => (x.title.includes(x.id) ? x.title : `${x.id} ${x.title}`);
   let upTurn = 0;
   async function upload(file) {
@@ -107,7 +107,7 @@ const WhereAmI = (() => {
     const all = [...d.items, ...d.candidates], p = d.places.length === 1 ? d.places[0] : null;
     if (!all.length && d.places.length) { // a marker picture: it says where the person is
       if (p) { say(`${file.name}: ${p.name}.`); setPlace(p.id, p.by, sendOf(p)); if (!box) note("Place set. Now upload or scan the box."); }
-      else { say("Several shelf markers in this file. Which one is it?"); choose(d.places.map((x) => [x.name, "", () => setPlace(x.id, x.by, sendOf(x))])); }
+      else { say("Several shelves in this file. Which one is it?"); choose(d.places.map((x) => [x.name, "", () => setPlace(x.id, x.by, sendOf(x))])); }
       return;
     }
     if (!all.length) {

@@ -20,9 +20,9 @@ from app.rules import cartons as rules
 from app.services import bim, challans
 
 # How sure we are of the place, by how it was given. Multiplied by how the box code was given.
-PLACE = {"aruco": 0.95, "shelf_qr": 0.95, "manual": 0.8}
+PLACE = {"aruco": 0.95, "shelf_qr": 0.95, "manual": 0.8, "shelf_text": 0.8}
 BOX = {"box_qr": 1.0, "box_typed": 0.98}
-HOW = {"aruco": "shelf marker scanned", "shelf_qr": "shelf label scanned", "manual": "picked by hand"}
+HOW = {"aruco": "shelf marker scanned", "shelf_qr": "shelf label scanned", "manual": "picked by hand", "shelf_text": "shelf name read"}
 
 
 def shelves() -> list[dict[str, Any]]:
@@ -32,7 +32,7 @@ def shelves() -> list[dict[str, Any]]:
              "name": dsp.place(x.id), "marker_id": x.marker_id} for x in rows]
 
 
-def _shelf(shelf: str | None, marker_id: int | None, label: str | None) -> tuple[Shelf | None, str | None]:
+def _shelf(shelf: str | None, marker_id: int | None, label: str | None, text: bool = False) -> tuple[Shelf | None, str | None]:
     """The shelf and how it was given. The caller cannot claim a better source than the one it sent."""
     with session() as s:
         if marker_id is not None:
@@ -40,7 +40,7 @@ def _shelf(shelf: str | None, marker_id: int | None, label: str | None) -> tuple
         if label:
             return s.get(Shelf, label.strip().upper().removeprefix("KYS1:")), "shelf_qr"
         if shelf:
-            return s.get(Shelf, shelf.strip().upper()), "manual"
+            return s.get(Shelf, shelf.strip().upper()), "shelf_text" if text else "manual"
     return None, None
 
 
@@ -53,12 +53,12 @@ def _directions(dest: str, level: int) -> list[str]:
 
 def check(code: str, shelf: str | None = None, marker_id: int | None = None, label: str | None = None,
           typed: bool = False, actor: str = "RCV-01", save: bool = False, box: tuple[str, float] | None = None,
-          taken_at: datetime | None = None) -> Envelope:
+          taken_at: datetime | None = None, text: bool = False) -> Envelope:
     """`box` = how the box was identified and how sure that is (an uploaded photo); `taken_at` = when the photo was
-    taken: an older photo never replaces a newer place."""
+    taken: an older photo never replaces a newer place. `text` = `shelf` was read from its printed name."""
     t0 = time.perf_counter()
     short = code.strip().upper().removeprefix("KYC1:")
-    here, found_by = _shelf(shelf, marker_id, label)
+    here, found_by = _shelf(shelf, marker_id, label, text)
     models = ["rules"] + (["aruco"] if found_by == "aruco" else [])
     box_by, box_conf = box or (("box_typed", BOX["box_typed"]) if typed else ("box_qr", BOX["box_qr"]))
     with session() as s:
@@ -98,7 +98,7 @@ def check(code: str, shelf: str | None = None, marker_id: int | None = None, lab
     right = here.id == dest
     result = "correct" if right else "wrong_shelf" if here.level == c.dest_level else "wrong_floor"
     conf = round(PLACE[found_by] * box_conf, 3)
-    sources.append({"type": {"aruco": "shelf_marker", "shelf_qr": "shelf_label", "manual": "person"}[found_by],
+    sources.append({"type": {"aruco": "shelf_marker", "shelf_qr": "shelf_label", "manual": "person", "shelf_text": "shelf_text"}[found_by],
                     "id": str(marker_id) if found_by == "aruco" else here.id if found_by == "shelf_qr" else actor,
                     "ref": f"{HOW[found_by]}: {here.id}", "timestamp": clock.iso(clock.now())})
     data.update(you_are_at=here.id, you_are_at_name=at, marker_id=here.marker_id, result=result, saved=False,
