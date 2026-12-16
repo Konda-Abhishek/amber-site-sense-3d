@@ -132,6 +132,7 @@ sequenceDiagram
 |---|---|---|
 | **L3 plant room** (`05_install_room.mp4`) | Press Play | `CH-2` chiller tag detected in `L3-PR-01` → *wrong room, stop install* (critical) |
 | **Phone `/m` → Verify** | Upload `data/samples/nameplate_wrong.jpg` | Serial mismatch against OFCI register → *Hold receipt* |
+| **Receiver POV** (`01_gate_pov.mp4`) | Press Play, let it finish | Reads 5 of 6 boxes and saves the count → *short delivery*, `DM0402` missing |
 | **Phone `/m` → Receive** | Load `videos/01_gate_pov.mp4` | Counts 5 of 6 cartons → *short delivery*, `DM0402` missing + Evidence Pack ZIP |
 | **Gate 1 North** (`04_gate_vehicles.mp4`) | Press Play | Misread plate → *needs confirm*; `KY01AB1234` + pass → *arrived* (auto-resolves); `KY02CD5678` → *wrong gate*; `KY99ZZ0000` → *unexpected vehicle* (hash only) |
 | **Site entrance road** (`07_site_entrance.mp4`) | Press Play | Tracks plate `93H07560` and marks `DEL-2245` *arrived* |

@@ -56,6 +56,59 @@ def test_hoist_clip_for_real(site):
     assert {e["code"] for e in ev if e["kind"] == "sighting"} == {"KYC1:BV2401", "KYC1:CH0201"}
 
 
+def _receiver(codes):
+    """The receiver filming one box after another, one second each."""
+    p = CameraPipeline({"id": "CAM-POV", "name": "p", "kind": "pov", "level": 0, "source": "videos/01_gate_pov.mp4"})
+    for k in range(5 * len(codes)):
+        f = np.full((720, 1280, 3), 125, np.uint8)
+        f[200:420, 500:720] = cv2.resize(labels.qr_image(f"KYC1:{codes[k // 5]}"), (220, 220), interpolation=cv2.INTER_AREA)
+        p.process(f, k / 5)
+    return p
+
+
+def test_receiver_clip_saves_its_count(site):
+    from app.services import deliveries
+
+    cam = next(c for c in cameras_cfg() if c["id"] == "CAM-POV")
+    for _ in range(2):  # playing it again gives the same count, not a second problem
+        cap = cv2.VideoCapture(str(ROOT / cam["source"]))
+        src, p, i = cap.get(cv2.CAP_PROP_FPS) or 24, CameraPipeline({**cam}), 0
+        while True:
+            ok, f = cap.read()
+            if not ok:
+                break
+            if i % max(1, round(src / 5)) == 0:
+                p.process(f, i / src)
+            i += 1
+        assert len(p.finish_count()) == 1 and not p.finish_count()
+    d = deliveries.status("DEL-2211").data
+    assert len(d["seen"]) == 5 and d["missing"] == ["DM0402"] and len(d["issues"]) == 1
+    a = alerts_of("short_delivery")
+    assert len(a) == 1 and "counted 5" in a[0].message
+    assert a[0].envelope["confidence"] not in (0.95, 1.0) and a[0].envelope["confidence_factors"]["code_reads"] > 1
+
+
+def test_receiver_count_picks_the_right_delivery_or_none(site):
+    e = _receiver(["BV2401", "BV2402", "BF1201", "CH0201"]).finish_count()[0]
+    assert e["delivery"] == "DEL-2211" and e["envelope"]["data"]["not_on_delivery"] == ["CH0201"]
+    n = len(alerts_of("short_delivery"))
+    assert _receiver(["BV2401", "CH0201"]).finish_count() == []  # one box each: not clear whose delivery this is
+    assert _receiver([]).finish_count() == [] and len(alerts_of("short_delivery")) == n
+
+
+def test_a_paused_recording_is_not_counted(site, monkeypatch):
+    from app.vision import worker
+
+    done = []
+    monkeypatch.setattr(worker.CameraPipeline, "finish_count", lambda self: done.append(1))
+    cam = next(c for c in cameras_cfg() if c["id"] == "CAM-POV")
+    w = worker.CameraWorker(dict(cam), autoplay=False)
+    w.play_ev.set()
+    w.stop_ev.set()  # stopped before the end
+    w._run_once(str(ROOT / cam["source"]), False)
+    assert done == []
+
+
 def test_room_waits_for_three_readings(site):
     ev = run("CAM-ROOM-L3PR", 3)
     e = next(e for e in ev if e["kind"] == "room_check")

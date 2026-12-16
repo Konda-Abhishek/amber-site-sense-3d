@@ -98,7 +98,8 @@ def status(delivery_id: str) -> Envelope:
 
 
 def pod_from_codes(delivery_id: str, codes: list[dict[str, Any]], clip_path: str | None = None,
-                   source: str = "phone", actor: str = "RCV-01") -> Envelope:
+                   source: str = "phone", actor: str = "RCV-01", confidence: float = 0.95,
+                   factors: dict[str, Any] | None = None, models: list[str] | None = None) -> Envelope:
     """codes: [{code, offset_s}] decoded on the phone (or by the offline harness for POV clips)."""
     t0 = time.perf_counter()
     d, b, cs = get_delivery(delivery_id.upper())
@@ -133,16 +134,19 @@ def pod_from_codes(delivery_id: str, codes: list[dict[str, Any]], clip_path: str
             "offsets": {_short(c): uniq[c] for c in seen}, "clip": clip_id}
     ans = f"Expected {len(expected)}, seen {len(seen)}" + (f", missing {', '.join(_short(c) for c in missing)}" if missing else "")
     ans += (f"; not on this delivery: {', '.join(_short(c) for c in wrong)}" if wrong else "") + "."
-    e = env("ok", ans, data=data, confidence=0.95 if len(seen) else 0.6, sources=srcs, started=t0,
-            models=["BarcodeDetector/jsQR (on phone)" if source != "harness" else "wechat_qrcode"])
+    e = env("ok", ans, data=data, confidence=confidence if len(seen) else 0.6, factors=factors, sources=srcs, started=t0,
+            models=models or ["BarcodeDetector/jsQR (on phone)" if source != "harness" else "wechat_qrcode"])
     if missing or wrong:
         miss_items = [{"code": _short(c), "item": expected[c].item_name, "po_line": f"{expected[c].po_number}#{expected[c].po_line}"}
                       for c in missing]
         with write_lock, session() as s:
-            s.add(DeliveryIssue(delivery_id=d.id, missing_items=miss_items,
-                                wrong_items=[{"code": _short(c)} for c in wrong],
-                                evidence=[{"type": "video", "clip": clip_id, "codes": data["offsets"]}],
-                                created_at=clock.now(), source="system"))
+            last = s.exec(select(DeliveryIssue).where(DeliveryIssue.delivery_id == d.id).order_by(DeliveryIssue.id.desc())).first()
+            same = last and last.source == "system" and last.missing_items == miss_items and [w["code"] for w in last.wrong_items] == [_short(c) for c in wrong]
+            if not same:  # counting again with the same result is not a second problem
+                s.add(DeliveryIssue(delivery_id=d.id, missing_items=miss_items,
+                                    wrong_items=[{"code": _short(c)} for c in wrong],
+                                    evidence=[{"type": "video", "clip": clip_id, "codes": data["offsets"]}],
+                                    created_at=clock.now(), source="system"))
             s.commit()
         if missing:
             msg = f"{d.id} short: expected {len(expected)}, counted {len(seen)}. Missing " + ", ".join(

@@ -84,7 +84,7 @@ class CameraWorker(threading.Thread):
         t_start = time.monotonic()
         next_t = t_start
         self.status = "live"
-        n, t_fps = 0, time.monotonic()
+        ended, n, t_fps = False, 0, time.monotonic()
         last_uptime = 0.0
         while not self.stop_ev.is_set() and self.play_ev.is_set() and not self.restart.is_set():
             now = time.monotonic()
@@ -97,6 +97,7 @@ class CameraWorker(threading.Thread):
                         cap.grab()
             ok, frame = cap.read()
             if not ok:
+                ended = not live
                 break
             if live:  # drain the buffer: keep only the newest frame
                 for _ in range(3):
@@ -129,6 +130,8 @@ class CameraWorker(threading.Thread):
         if self.pipeline:
             try:
                 self.pipeline.flush(self.position_s)
+                if ended:  # watched to the end, not paused or replaced half-way
+                    self.pipeline.finish_count()
             except Exception:  # noqa: BLE001
                 log.exception("flush failed")
         cap.release()

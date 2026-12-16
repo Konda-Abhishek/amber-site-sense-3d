@@ -33,14 +33,13 @@ def load_questions() -> list[dict]:
 
 
 def setup_site(db_path: Path) -> None:
-    """Fresh sample project after each camera has really read its own video once, and the receiver has counted."""
+    """Fresh sample project after each camera has really read its own video once."""
     import cv2
 
     os.environ["AMBER_DB"] = str(db_path)
     os.environ["AMBER_MOCK_DIR"] = str(db_path.parent / "eval_amber_mock")
     from app import db, display
     from app.seed import seed
-    from app.services import deliveries
     from app.settings import ROOT as APP, cameras_cfg
     from app.vision import anpr
     from app.vision.pipeline import CameraPipeline
@@ -58,20 +57,17 @@ def setup_site(db_path: Path) -> None:
             raise SystemExit(f"Cannot open {cam['source']}")
         fps = cap.get(cv2.CAP_PROP_FPS) or 24
         p = CameraPipeline({**cam, "_w": int(cap.get(3)), "_h": int(cap.get(4))})
-        step, i, seen = max(1, round(fps / 5)), 0, {}
+        step, i = max(1, round(fps / 5)), 0
         while True:
             ok, frame = cap.read()
             if not ok:
                 break
             if i % step == 0:
-                for e in p.process(frame, i / fps)[1]:
-                    if e.get("code"):
-                        seen.setdefault(e["code"], e["t"])
+                p.process(frame, i / fps)
             i += 1
         p.flush(i / fps)
+        p.finish_count()  # the receiver camera saves what it counted
         cap.release()
-        if cam["kind"] == "pov":  # what the receiver's phone sends: the boxes it read in this video
-            deliveries.pod_from_codes("DEL-2211", [{"code": c, "offset_s": s} for c, s in seen.items()])
 
 
 def _alert_id(kind: str) -> int | None:

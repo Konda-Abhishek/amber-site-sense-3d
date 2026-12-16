@@ -105,6 +105,8 @@ class CameraPipeline:
         self.room_seen: dict[int, float] = {}
         self.equip_seen: dict[str, float] = {}
         self.pov_codes: dict[str, float] = {}
+        self.pov_looks: dict[str, list[tuple[float, float]]] = {}
+        self.pov_counted = False
         self.room_done: set[str] = set()
         self.equip_looks: dict[str, list[tuple[float, float]]] = {}
         self.code_ids: dict[str, int] = {}  # box code -> track id
@@ -155,6 +157,28 @@ class CameraPipeline:
             ev += self._finish_code_track(ct, t)
         self.code_tracks.clear()
         return ev
+
+    def finish_count(self) -> list[dict[str, Any]]:
+        """The receiver's recording is over: save which boxes of the delivery it showed. The delivery is the one most of
+        the boxes belong to; when that is not clear, nothing is saved. Only call this after a whole recording: half of
+        one would report boxes as missing that were simply not filmed yet."""
+        if self.kind != "pov" or self.pov_counted or not self.pov_codes:
+            return []
+        from app.services import deliveries
+
+        with session() as s:
+            rows = s.exec(select(Carton).where(Carton.label_code.in_(list(self.pov_codes)))).all()
+        top = Counter(c.delivery_id for c in rows if c.delivery_id).most_common(2)
+        if not top or (len(top) == 2 and top[0][1] == top[1][1]):
+            return []
+        self.pov_counted = True
+        # as sure as the box that was read worst
+        q, why = min((confidence.box(self.pov_looks[c], None, True, True) for c in self.pov_codes), key=lambda x: x[0])
+        src = str(self.cam.get("source") or "")
+        e = deliveries.pod_from_codes(top[0][0], [{"code": c, "offset_s": t} for c, t in self.pov_codes.items()],
+                                      clip_path=f"../../{src}" if src.startswith("videos/") else None, source="glasses",
+                                      confidence=q, factors=why, models=["wechat_qrcode"])
+        return [{"kind": "delivery_count", "delivery": top[0][0], "t": max(self.pov_codes.values()), "envelope": e.model_dump()}]
 
     # ---- gate -----------------------------------------------------------------------------------
     def _gate(self, frame: np.ndarray, vis: np.ndarray, t: float) -> list[dict[str, Any]]:
@@ -455,6 +479,7 @@ class CameraPipeline:
                 if r.text not in self.pov_codes:
                     self.pov_codes[r.text] = round(t, 2)
                     ev.append({"kind": "pov_code", "t": round(t, 2), "code": r.text})
+                self.pov_looks.setdefault(r.text, []).append((t, confidence.clarity(frame, r.poly)))
                 annotate.box(vis, r.bbox, annotate.GREEN, r.text.split(":")[1])
                 continue
             ct = self.code_tracks.get(r.text)
@@ -476,6 +501,9 @@ class CameraPipeline:
             annotate.box(vis, r.bbox, annotate.RED if ct.direction == "in" else annotate.GREY,
                          f"{r.text.split(':')[1]} {ct.direction or ''}")
         read_now = {r.text for r in reads}
+        for code, looks in self.pov_looks.items():
+            if code not in read_now and t - max(x for x, c in looks if c > 0) < 1.0:
+                looks.append((t, 0.0))  # in view a moment ago, missed in this picture
         for code, ct in list(self.code_tracks.items()):
             if code not in read_now and t - ct.last[0] < 1.0:
                 ct.looks.append((t, 0.0))  # in view a moment ago, missed in this picture
