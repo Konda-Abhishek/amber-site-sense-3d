@@ -34,14 +34,15 @@ python -m venv .venv
 
 | Surface | URL | Purpose |
 |---|---|---|
-| **Dashboard** | `http://localhost:8000/` | Live camera tiles (with stream switcher), Deliveries log, Gates, Alerts, Cartons, Equipment, 2D Map, 3D Site, Amber AI chat |
+| **Dashboard** | `http://localhost:8000/` | Live camera tiles (with stream switcher), Deliveries log, Gates, Alerts, Cartons, Equipment, Goods, 2D Map, 3D Site (with a Cameras section), Shared Perception, Amber AI chat |
 | **Supervisor App** | `http://localhost:8000/s` | Role-filtered alert inbox, floor feed, SSE push notifications, voice alerts |
-| **Phone / Glasses** | `http://localhost:8000/m` | On-device QR decoding, receiving count/POV clip, damage reports, equipment verification |
+| **Phone / Glasses** | `http://localhost:8000/m` | On-device QR decoding, *Where am I?* shelf check, photo/video upload, receiving count, damage reports, equipment verification, 2D and 3D find, Shared Perception (phone as a camera) |
+| **Demo QR codes** | `http://localhost:8000/web/demo-qr.html` | Printable box, equipment and shelf codes to try with a phone |
 | **MCP Endpoint** | `http://localhost:8000/mcp/` | Streamable HTTP MCP server (`python -m app.mcp_server` for stdio) |
 
 ### AI & MCP Compatibility (`.env`)
 
-Amber is **MCP-compatible with Amber AI** and any standard MCP host, exposing **20 MCP tools** (22 total in-app) with `readOnlyHint` safety metadata and `AMBER_MCP_TOKEN` bearer authentication.
+Amber is **MCP-compatible with Amber AI** and any standard MCP host, exposing **21 MCP tools** (26 in-app) with `readOnlyHint` safety metadata and `AMBER_MCP_TOKEN` bearer authentication.
 
 - **Zero-key local mode (default):** Runs deterministic offline rules and local RapidOCR with no external API key required.
 - **Compatible LLM API key (optional):** Copy `.env.example` to `.env` and configure your compatible LLM provider API key and `AMBER_PROVIDER` to enable natural-language tool orchestration. Facts and sources always come strictly from tool envelopes—never from model guesses.
@@ -62,7 +63,8 @@ flowchart LR
     C --> D["SQLite (WAL) +<br/>Project Records (PO, Last Mile, OFCI)"]
     C --> E["Alerts & Escalation<br/>(Zone Routing + SSE Push)"]
     C --> F["Physical Shelf Lights<br/>(ESP32-C3 / Simulator)"]
-    D --> G["22 Amber Tools<br/>(Amber AI Chat + MCP Server)"]
+    B --> L["Live positions<br/>(boxes move in the 3D site)"]
+    D --> G["26 Amber Tools<br/>(Amber AI Chat + MCP Server)"]
     E --> H["Dashboard (/) &<br/>Supervisor Inbox (/s)"]
 ```
 
@@ -83,7 +85,7 @@ flowchart TD
 
 ```mermaid
 flowchart LR
-    H["Hoist Landing L3"] -->|"Wrong Floor Inbound"| WF["Alert: Wrong Floor<br/>(Notify L3 & L2 Supervisors)"]
+    H["Hoist Landings L1 / L3"] -->|"Wrong Floor Inbound"| WF["Alert: Wrong Floor<br/>(Notify Level Supervisors)"]
     H -->|"Correct Floor / Outbound"| OK1["Log Sighting"]
     A["Store Aisle Camera"] -->|"Carton on Wrong Shelf"| WS["Alert: Wrong Shelf +<br/>Blink Wrong & Target Lights"]
     WS -->|"Moved to Correct Shelf"| AR["Auto-Resolve Alert +<br/>Turn Off Lights"]
@@ -97,7 +99,7 @@ sequenceDiagram
     participant U as Site Staff (/, /s, /m) or MCP Client
     participant C as Context Builder
     participant A as Amber AI (LLM / Offline Rules)
-    participant T as 22 Grounded Tools
+    participant T as 26 Grounded Tools
     U->>C: Question + role + active screen state
     C->>A: Context + recent conversation turns
     A->>T: Execute read / UI tools (confirm=false)
@@ -115,18 +117,24 @@ sequenceDiagram
 ## Core Capabilities
 
 - **Live Cameras & Stream Switcher:** Every tile on `/` supports **▶ Play / replay**, **❚❚ Pause**, **⤢ Enlarge**, and an inline **stream selector dropdown** (`Webcam 0–2`, any clip in `videos/`, or a custom `rtsp://` / file path). Clicking any camera preview flies the 3D view to that camera's zone.
+- **Real Detection, No Scripts:** Cameras read box QR codes, shelf and room markers, printed shelf names and number plates from the picture itself. A box's shelf comes from the marker (or printed name, e.g. `L2-B2`) nearest below its code, so the colour of the shelf or table does not matter. When the Receiver recording finishes, its count is saved and compared with the delivery.
+- **Live 3D:** Boxes glide across the 3D floor while a camera follows them and snap to their rack once they rest on a shelf (*Live Sync*). Paths are approximate (4-point floor calibration per camera); the final shelf is exact.
+- **3D Cameras Section:** The **📷 Cameras** button beside the floor buttons shows every camera on the building, where it looks, and a list with a small picture and its state. Click one to fly there and open its feed.
+- **Phone Checks:** *Where am I?* compares a scanned or uploaded box (QR, printed ID or name, nameplate) with a shelf marker or shelf name and shows the matching challan. **Shared Perception** turns a phone into a camera that the same pipeline reads.
+- **Voice & Move Requests:** Hold-to-talk instructions for a supervisor, and move requests sent to the target shelf's supervisor (a request only: it never changes the records).
 - **Plain-Language Deliveries Log:** Tracks every delivery and PO line in plain language (`Arrived`, `Missing`, `Wrong floor`, `Wrong shelf`, `Wrong gate`, `Not arrived`, `Stored`) with full journey timelines, event clip playback, and **Evidence Pack** ZIP/PDF exports.
 - **2D Map & 3D Site View:** Unified 2D floor/yard map (`config/site_map.yaml`) and interactive Three.js 3D building (`app/services/bim.py`) sharing the same routing graph, showing sharp pins (shelf-verified) vs. shaded circles (gate/hoist sightings) and **Light up shelf** triggers.
-- **22 Amber & MCP Tools (`app/amber/tools.py`):**
+- **26 Amber Tools (`app/amber/tools.py`), 21 of them over MCP:**
   - *Operations (12):* `expected_arrivals`, `vehicle_status`, `confirm_vehicle_match` *(write)*, `find_material`, `where_does_this_go`, `locate`, `delivery_status`, `report_damage` *(write)*, `verify_equipment`, `list_open_alerts`, `post_supervisor_alert` *(write)*, `evidence_pack`
   - *UI & Dispatch (6):* `open_camera`, `play_clip`, `camera_control`, `filter_view`, `show_on_map`, `notify_role` *(write)*
-  - *Site Search (4):* `search_everything`, `site_summary`, `explain_alert`, `item_history`
+  - *Site Search (5):* `search_everything`, `find_item`, `site_summary`, `explain_alert`, `item_history`
+  - *Voice & Moves (3):* `record_instruction`, `flag_instruction`, `request_move`
 
 ---
 
 ## Demo Walkthrough
 
-> **Note:** Every camera runs the real vision pipeline on its clip: QR codes, shelf and room markers and number plates are read from the picture, and confidence is worked out from how often and how clearly they were read. The footage is sample video; in `*_real.mp4` readable codes were added to the boxes and racks. The `.script.json` files are fixed replays used only by the tests and the Amber evaluation.
+> **Note:** Every camera runs the real vision pipeline on its clip: QR codes, shelf and room markers and number plates are read from the picture, and confidence is worked out from how often and how clearly they were read. The footage is sample video; in `*_real.mp4` readable codes were added to the boxes and racks (the original clips are kept). No camera replays a script. On a slow computer, play one or two cameras at a time: if too many run together, plates can be misread.
 
 | Camera / Page | Trigger | What It Demonstrates |
 |---|---|---|
@@ -135,9 +143,12 @@ sequenceDiagram
 | **Receiver POV** (`01_gate_pov.mp4`) | Press Play, let it finish | Reads 5 of 6 boxes and saves the count → *short delivery*, `DM0402` missing |
 | **Phone `/m` → Receive** | Load `videos/01_gate_pov.mp4` | Counts 5 of 6 cartons → *short delivery*, `DM0402` missing + Evidence Pack ZIP |
 | **Gate 1 North** (`04_gate_vehicles.mp4`) | Press Play | Misread plate → *needs confirm*; `KY01AB1234` + pass → *arrived* (auto-resolves); `KY02CD5678` → *wrong gate*; `KY99ZZ0000` → *unexpected vehicle* (hash only) |
-| **Site entrance road** (`07_site_entrance.mp4`) | Press Play | Tracks plate `93H07560` and marks `DEL-2245` *arrived* |
-| **Hoist landing L3** (`02_hoist_l3_real.mp4`) | Press Play | `BV2401` → *wrong floor* (red box); `CH0201` → *L3 ok* (green box) |
-| **Floor 2 Store aisle** (`06_aisle_l2_rack_real.mp4`; `06_forklift_aisle_real.mp4` in the source list) | Press Play | Tracks `DM0401` to wrong shelf `L2-B3` (red, blinks shelf lights) |
+| **Site entrance road** (`07_site_entrance.mp4`) | Press Play | Tracks plate `93H07560` and asks a person to confirm it is `DEL-2245` (plate only, no gate pass) |
+| **Hoist landing L3** (`02_hoist_l3_real.mp4`) | Press Play | `BV2401` → *wrong floor* (red box); `CH0201` → right floor, no alert |
+| **Hoist landing L1** (`08_tapo_hoist_live.mp4`) | Press Play | Follows `DR5131` between QR reads → *wrong floor* (belongs on the ground floor) |
+| **Floor 2 Store aisle** (`06_aisle_l2_rack_real.mp4`; `06_forklift_aisle_real.mp4` in the source list) | Press Play | `DM0401` is put on `L2-B3` → *wrong shelf*, belongs on `L2-B2` (red, blinks shelf lights). The forklift clip also shows four boxes stored correctly |
+| **3D site → 📷 Cameras** | Click a camera, press Play | Flies to the camera; boxes move in 3D as it reads them |
+| **Phone as CCTV** (`/m#share`) | Point at a printed box code above a shelf marker | The same real detection, live |
 
 ---
 
@@ -145,7 +156,8 @@ sequenceDiagram
 
 - **Computed Confidence:**
   - *Plate only:* `ocr_mean × (1 − 0.25·distance) × min(1, frames/5) × margin_factor × size_factor`
-  - *Gate pass QR:* `0.97` standalone, `1.0` when plate agrees
+  - *Gate pass QR:* `(1 − 0.4^reads) × agree`, higher when the plate agrees, at most `0.99`
+  - *Boxes and equipment:* `reads × steady × clear × place` (`app/vision/confidence.py`): how many times the code was read, how steadily, how clearly, and how well the place is known
   - *Thresholds:* `>= 0.90` auto-act · `0.60–0.90` human confirmation · `< 0.60` unmatched
 - **Privacy Safeguards:** Person classes are banned in all detectors; `save_crop` rejects crops larger than 60% of the frame; unmatched plates are stored as `SITE_SECRET` HMAC hashes and deleted after 24 hours; all driver, role, and device IDs are synthetic.
 
@@ -156,6 +168,9 @@ sequenceDiagram
 ```powershell
 # Run full test suite (offline, no API key required)
 .\.venv\Scripts\python -m pytest -q
+
+# Run a camera's pipeline on any video file (see --help)
+.\.venv\Scripts\python scripts\run_on_video.py --help
 
 # Evaluate Amber AI offline or with a configured LLM provider
 .\.venv\Scripts\python scripts\eval_amber.py --provider offline
@@ -188,18 +203,18 @@ sequenceDiagram
 
 ```text
 ├── app/
-│   ├── amber/          # 22 tools, context memory, LLM & offline rule providers
+│   ├── amber/          # 26 tools, context memory, LLM & offline rule providers
 │   ├── alerts/         # Zone routing, escalation, SSE stream
 │   ├── routers/        # FastAPI endpoints (core, network, maps, bim)
 │   ├── rules/          # Vehicle & carton state machines + confidence scoring
 │   ├── services/       # Deliveries, equipment, evidence packs, 2D/3D routing, Kaya mocks
-│   ├── vision/         # CameraWorker, ANPR, QR/ArUco, detector, confidence
+│   ├── vision/         # CameraWorker, ANPR, QR/ArUco, detector, confidence, live 3D positions
 │   ├── main.py         # FastAPI app entry point
 │   └── mcp_server.py   # FastMCP server (stdio + streamable HTTP)
 ├── config/             # cameras.yaml, settings.yaml, site_map.yaml, zones.yaml
-├── data/               # seed.json, kaya_mock/, sample images
+├── data/               # seed.json, kaya_mock/, challans, sample images
 ├── firmware/           # ESP32-C3 PlatformIO firmware & Python simulator
-├── scripts/            # setup, eval_amber, make_labels, mcp_smoke, make_cert
+├── scripts/            # setup, eval_amber, run_on_video, make_labels, mcp_smoke, make_cert
 ├── tests/              # Unit, integration, and Amber eval test suite
 ├── videos/             # Sample camera clips
 └── web/                # Dashboard (/), Supervisor (/s), Phone (/m) frontends
