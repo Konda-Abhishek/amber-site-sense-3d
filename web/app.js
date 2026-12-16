@@ -31,7 +31,7 @@ async function refresh() {
     if (current === "receive") await receiveTab();
     if (current === "goods") await goodsTab();
     if (current === "find") await shelfGrid();
-    if (current === "shared") await sharedTab();
+    if (current === "shared") { await sharedTab(); refreshScans(); }
     if (current === "map") await siteMap.load(siteMap.level);
     if (current === "bim") withBim((b) => b.open({}));
     if (current === "supervisors") await supsTab();
@@ -334,6 +334,11 @@ async function gatesTab() {
 }
 
 // ---- alerts ----
+// alerts about a box in the wrong place: 'Done, box moved' records it on the right shelf (plain Resolve does not)
+const MOVABLE = ["move_request", "wrong_shelf", "wrong_floor"];
+const resolvePrompt = (type) => MOVABLE.includes(type) && type !== "move_request"
+  ? "Resolution note.\n\nResolve only closes the alert: the box stays recorded where it was last seen, so it stays red on the map. If it was moved to its shelf, Cancel and use 'Done, box moved'."
+  : "Resolution note";
 ALERT_TYPES.forEach((t) => $("#f-type").insertAdjacentHTML("beforeend", `<option value="${t}">${esc(plainType(t))}</option>`));
 ["#f-zone", "#f-type", "#f-all"].forEach((s) => ($(s).onchange = alertsTab));
 async function alertsTab() {
@@ -343,13 +348,14 @@ async function alertsTab() {
   if ($("#f-all").checked) p.set("all", "true");
   const { alerts } = await api(`/api/alerts?${p}`);
   $("#alerts").innerHTML = alerts.map((a) => alertCard(a, a.status === "resolved" ? "" :
-    `<button data-act="ack" data-id="${a.id}">Acknowledge</button>${a.type === "move_request" ? `<button class="primary" data-act="moved" data-id="${a.id}">Done, box moved</button>` : ""}<button data-act="resolve" data-id="${a.id}">Resolve</button>`)).join("") || '<p class="muted">No alerts.</p>';
+    `<button data-act="ack" data-id="${a.id}">Acknowledge</button>${MOVABLE.includes(a.type) ? `<button class="primary" data-act="moved" data-id="${a.id}" data-type="${esc(a.type)}">Done, box moved</button>` : ""}<button data-act="resolve" data-id="${a.id}" data-type="${esc(a.type)}">Resolve</button>`)).join("") || '<p class="muted">No alerts.</p>';
   $$("#alerts .card.alert").forEach((c) => {
     c.classList.toggle("sel", String(selectedAlert) === c.dataset.id);
     c.onclick = (ev) => { if (ev.target.closest("button,summary,a")) return; selectedAlert = selectedAlert === +c.dataset.id ? null : +c.dataset.id; $$("#alerts .card.alert").forEach((x) => x.classList.toggle("sel", String(selectedAlert) === x.dataset.id)); };
   });
   $$("#alerts button[data-act]").forEach((b) => (b.onclick = async () => {
-    const note = b.dataset.act === "resolve" ? prompt("Resolution note") : b.dataset.act === "moved" ? (prompt("Note (optional)") || null) : null;
+    const note = b.dataset.act === "resolve" ? prompt(resolvePrompt(b.dataset.type)) : b.dataset.act === "moved" ? (prompt("Note (optional)") || null) : null;
+    if (b.dataset.act === "resolve" && note === null) return; // Cancel: nothing changes
     b.disabled = true;
     const r = await api(`/api/alerts/${b.dataset.id}/${b.dataset.act}`, { json: { actor: "DASHBOARD", note } });
     if (b.dataset.act === "moved") toast({ type: "moved", severity: r.status === "ok" ? "info" : "warning", display: { headline: r.answer } });
@@ -622,7 +628,7 @@ $("#top-alerts").onclick = () => show("alerts");
 $$("#quick button").forEach((b) => (b.onclick = () => ask(b.textContent)));
 $("#top-find").onclick = () => show("map");
 
-const syncBim = () => { if (current === "bim") withBim((b) => b.refreshItems()); };
+const syncBim = () => { if (current === "bim") withBim((b) => b.refreshItems()); else if (current === "shared") refreshScans(); };
 listen("/api/stream", {
   sighting: syncBim,
   alert: (a) => { syncBim(); toast(a); refreshBadges(); if (["alerts", "gates", "cartons", "equipment", "goods", "map"].includes(current)) refresh(); if (["live", "deliveries"].includes(current)) dlRefresh(); },
@@ -725,4 +731,13 @@ function onPhoneScan(s) {
     showScan(s, "3d");
   }
 }
-api("/api/shared/scans").then((r) => { phoneScans.push(...r.scans); renderScans(); }).catch(() => {});
+// the server gives each scanned box's status now (a box put back on its shelf is no longer red); called when the tab
+// opens and when an alert or a sighting changes, not on a timer
+var scansBusy = false; // var: refresh() can run before this line on first load
+function refreshScans() {
+  if (scansBusy) return;
+  scansBusy = true;
+  api("/api/shared/scans").then((r) => { phoneScans.splice(0, phoneScans.length, ...r.scans); renderScans(); })
+    .catch(() => {}).finally(() => { scansBusy = false; });
+}
+refreshScans();

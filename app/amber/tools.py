@@ -123,13 +123,17 @@ def evidence_pack(delivery_id: str) -> Envelope:
 
 from app.amber import actions as A  # noqa: E402
 from app.amber import search as S  # noqa: E402
+from app.amber.packs import investigations as INV  # noqa: E402
 
 # the 12 original tools (MCP contract) + app actions and vague-question tools (Phase 3)
 CORE = (expected_arrivals, vehicle_status, confirm_vehicle_match, find_material, where_does_this_go, locate,
         delivery_status, report_damage, verify_equipment, list_open_alerts, post_supervisor_alert, evidence_pack)
 EXTRA = (A.open_camera, A.play_clip, A.camera_control, A.filter_view, A.show_on_map, A.notify_role, A.request_move,
          A.flag_instruction, A.record_instruction,
-         A.search_everything, A.site_summary, A.explain_alert, A.item_history, S.find_item)
+         A.search_everything, A.site_summary, A.explain_alert, A.item_history, S.find_item,
+         # Investigation Pack (docs/prd_investigation_pack.md): read-only, parallel workers
+         INV.investigate_lost_box, INV.floor_stock_check, INV.delivery_dispute)
+PACK_TOOLS = ("investigate_lost_box", "floor_stock_check", "delivery_dispute")
 TOOLS: dict[str, Callable[..., Envelope]] = {f.__name__: f for f in (*CORE, *EXTRA)}
 WRITE_TOOLS = ("report_damage", "post_supervisor_alert", "confirm_vehicle_match", "notify_role", "request_move",
                "flag_instruction")
@@ -180,6 +184,16 @@ PARAMS: dict[str, dict[str, tuple[str, str]]] = {
     "find_item": {"item": ("string", "Item words or carton code, e.g. 'AHU-3 damper kit'"),
                   "max_cameras": ("integer?", "Cameras to check live (default 2)"),
                   "budget_s": ("number?", "Seconds allowed for live checks (default 3)")},
+    "investigate_lost_box": {"item": ("string", "Box code or item words, e.g. DM0401 or 'AHU-3 damper kit'"),
+                             "since": ("string?", "Start of the window if said, e.g. '10:00'"),
+                             "until": ("string?", "End of the window if said"),
+                             "max_cameras": ("integer?", "Cameras to scan (default 4, max 8)"),
+                             "budget_s": ("number?", "Seconds allowed (default 20, max 60)")},
+    "floor_stock_check": {"level": ("integer?", "0 = ground, 1-4 = level; omit for every floor"),
+                          "stale_hours": ("number?", "Hours unseen before a box counts as 'not seen lately' (default 24)")},
+    "delivery_dispute": {"delivery_id": ("string", "DEL-xxxx"),
+                         "claimed_count": ("integer?", "How many boxes the supplier says it delivered"),
+                         "claimed_codes": ("string?", "Box codes the supplier lists, comma separated")},
 }
 SCHEMAS: dict[str, dict[str, Any]] = {n: {k: v[0] for k, v in p.items()} for n, p in PARAMS.items()}
 ENUMS = {("camera_control", "action"): ["play", "pause", "replay"],

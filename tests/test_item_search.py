@@ -8,6 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlmodel import select
 
+from app.amber import offline
 from app.amber import search as S
 from app.amber import tools as T
 
@@ -313,3 +314,9 @@ def test_every_provider_is_offered_the_tool():
         pytest.skip(f"app/amber/anthropic.py does not compile on this commit: {ex.msg} (line {ex.lineno})")
 
     assert "find_item" in {t["name"] for t in AnthropicProvider().tools}
+
+
+@pytest.mark.parametrize("text", ["I can't find box DM0401", "I can\u2019t find box DM0401", "cant find DM0401", "I couldn\u2019t find DM0401"])
+def test_cant_find_routes_to_the_search_with_any_apostrophe(text):
+    # phones, Macs and speech-to-text turn ' into a curly apostrophe; both must reach the item search
+    assert offline.OfflineProvider().route(text)[0][0] == "find_item"
