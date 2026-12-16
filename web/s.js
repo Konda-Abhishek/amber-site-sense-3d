@@ -35,8 +35,8 @@ function mine(a) { return (a.routed_to || []).includes(role) || (a.escalated_to 
 function actions(a) {
   if (a.status === "resolved") return "";
   let h = a.status === "open" ? `<button class="primary" data-act="ack" data-id="${a.id}">Acknowledge</button>` : "";
-  if (a.type === "move_request") h += `<button class="primary" data-act="moved" data-id="${a.id}">Done, box moved</button>`;
-  h += `<button data-act="resolve" data-id="${a.id}">Resolve</button>`;
+  if (["move_request", "wrong_shelf", "wrong_floor"].includes(a.type)) h += `<button class="primary" data-act="moved" data-id="${a.id}">Done, box moved</button>`;
+  h += `<button data-act="resolve" data-id="${a.id}" data-type="${esc(a.type)}">Resolve</button>`;
   if (a.type === "vehicle_wrong_gate") h += `<button data-act="redirect" data-bk="${a.booking_id}">Redirect driver</button>`;
   if (a.type === "vehicle_needs_confirm") {
     const d = a.envelope?.data || {};
@@ -62,7 +62,12 @@ async function act(b) {
   const id = b.dataset.id;
   try {
     if (b.dataset.act === "ack") await api(`/api/alerts/${id}/ack`, { json: { actor: role } });
-    if (b.dataset.act === "resolve") await api(`/api/alerts/${id}/resolve`, { json: { actor: role, note: prompt("Note (what was done)?") || "resolved" } });
+    if (b.dataset.act === "resolve") {
+      const wrongPlace = ["wrong_shelf", "wrong_floor"].includes(b.dataset.type);
+      const note = prompt(wrongPlace ? "Note (what was done)?\n\nResolve only closes the alert: the box stays recorded where it was last seen, so it stays red on the map. If it was moved to its shelf, Cancel and use 'Done, box moved'." : "Note (what was done)?");
+      if (note === null) return; // Cancel: nothing changes
+      await api(`/api/alerts/${id}/resolve`, { json: { actor: role, note: note || "resolved" } });
+    }
     if (b.dataset.act === "moved") { b.disabled = true; const e = await api(`/api/alerts/${id}/moved`, { json: { actor: role, note: prompt("Note (optional)") || null } }); toast({ type: "moved", severity: e.status === "ok" ? "info" : "warning", display: { headline: e.answer } }); }
     if (b.dataset.act === "redirect") await api(`/api/bookings/${b.dataset.bk}/redirect`, { json: { actor: role } });
     if (b.dataset.act === "confirm" || b.dataset.act === "reject") {

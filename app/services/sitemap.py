@@ -23,7 +23,7 @@ from app import clock
 from app import display as dsp
 from app.db import session, write_lock
 from app.envelope import Envelope, env
-from app.models import Alert, Carton, Equipment, Sighting
+from app.models import Alert, Carton, Equipment, Shelf, Sighting
 from app.settings import ROOT, cameras_cfg
 
 M_PER_UNIT = 0.05  # 1000 map units across a floor ~ 50 m
@@ -402,8 +402,14 @@ def found(pin_id: str, place: str, actor: str) -> Envelope:
 
     code = f"KYC1:{pin_id.upper()}" if not pin_id.upper().startswith("KYC1:") else pin_id.upper()
     p = places().get(place or "")
-    if not p or p["kind"] != "shelf":
-        return env("needs_human", "Pick the shelf where it is now.", confidence=0.0, human_action="Pick a shelf.")
+    if p and p["kind"] == "shelf":
+        level = p["level"]
+    else:  # a shelf only the 3D site draws (e.g. L2-B5) is still a real shelf in the database
+        with session() as s:
+            sh = s.get(Shelf, place) if place else None
+        if sh is None:
+            return env("needs_human", "Pick the shelf where it is now.", confidence=0.0, human_action="Pick a shelf.")
+        level = sh.level
     e = carton_rules.handle(carton_rules.CartonObservation(code=code, camera_id=f"PHONE:{actor}", source="map",
-                                                           shelf_id=place, resting=True, read_count=2, level=p["level"]))
+                                                           shelf_id=place, resting=True, read_count=2, level=level))
     return e

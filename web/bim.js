@@ -432,6 +432,10 @@ class Bim3D {
       moved = true;
     }
     if (moved) this.shade();
+    if (this.pin && !this.anims.length && this.lastItem) {
+      const act = this.itemById.get(this.lastItem)?.mesh?.position;
+      if (act) { this.pin.position.set(act.x, act.y, act.z); if (this.pinRing) this.pinRing.position.set(act.x, act.y - 0.25, act.z); }
+    }
   }
 
   // Refetch items without touching the camera, the cutaway or an open feed. One request at a time: calls that
@@ -800,7 +804,7 @@ class Bim3D {
           play.textContent = ended ? "↻ Replay" : "▶ Play";
           play.title = ended ? "Plays the video again from the start, and the camera reads it again." : "Start this camera";
           play.classList.toggle("hidden", live || !(ended || ready));
-          if (live && Date.now() - lastItemsSync > 2000) {
+          if (live && Date.now() - lastItemsSync > 400) {
             lastItemsSync = Date.now();
             this.refreshItems();
           }

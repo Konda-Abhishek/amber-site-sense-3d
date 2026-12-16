@@ -499,10 +499,15 @@ def request_move(carton: str = "", shelf: str = "", confirm: bool = False, reque
                started=t0, sources=srcs, data={**view, "alert_id": a.id, "routed_to": a.routed_to, "sent": True})
 
 
+MOVABLE_ALERTS = ("move_request", "wrong_shelf", "wrong_floor")
+
+
 def move_done(alert_id: int, actor: str, note: str | None = None) -> Envelope:
-    """A supervisor says a move request was done ('Done, box moved'): record the box on the requested shelf as a
+    """A supervisor says the box was moved ('Done, box moved'): record the box on the shelf it should be on as a
     person-confirmed sighting (same as 'found it / moved it here' on the map, so the normal carton rules run) and
-    resolve the alert. The box's planned destination is not changed. Plain 'Resolve' never touches the box."""
+    resolve the alert. For a move request that is the requested shelf; for a wrong shelf or wrong floor alert it is
+    the box's own destination shelf. The box's planned destination is not changed. Plain 'Resolve' never touches the
+    box, so a box resolved that way stays where it was last recorded."""
     from app.alerts import service as alerts
     from app.db import write_lock
     from app.services import sitemap
@@ -510,11 +515,21 @@ def move_done(alert_id: int, actor: str, note: str | None = None) -> Envelope:
     t0 = time.perf_counter()
     with write_lock:  # one tap at a time: a second tap finds it resolved and changes nothing
         a, _ = alerts.get(alert_id)
-        if a is None or a.type != "move_request":
-            return env("unmatched", f"Alert #{alert_id} is not a move request.", confidence=0.0, started=t0,
-                       human_action="Use Resolve for other alerts.")
+        if a is None or a.type not in MOVABLE_ALERTS:
+            return env("unmatched", f"Alert #{alert_id} is not about a box in the wrong place.", confidence=0.0,
+                       started=t0, human_action="Use Resolve for other alerts.")
         d = (a.envelope or {}).get("data") or {}
-        box, shelf = d.get("carton"), d.get("shelf")
+        if a.type == "move_request":
+            box, shelf = d.get("carton"), d.get("shelf")
+        else:
+            with session() as s:
+                c = s.get(Carton, a.carton_id) if a.carton_id else None
+            box = c.label_code.split(":")[-1] if c else None
+            shelf = c.dest_shelf_id if c else None
+            if not box or not shelf:
+                return env("needs_human", f"Alert #{alert_id}: the box has no destination shelf to record it on.",
+                           confidence=0.0, started=t0, human_action="Use 'Destination was wrong' or Resolve with a note.",
+                           data={"alert_id": a.id, "carton": box, "shelf": shelf, "updated": False})
         if a.status == "resolved":
             return env("ok", f"Already resolved; box {box} was not changed again.", confidence=1.0, started=t0,
                        sources=[{"type": "alert", "id": f"ALERT-{a.id}", "ref": f"resolved: {a.resolved_note or ''}"}],
@@ -525,9 +540,12 @@ def move_done(alert_id: int, actor: str, note: str | None = None) -> Envelope:
                        confidence=0.0, started=t0, human_action="Check the box and shelf, or use Resolve with a note.",
                        data={"alert_id": a.id, "carton": box, "shelf": shelf, "updated": False})
         msg = f"Done: box {box} moved to {shelf} (confirmed by {actor})" + (f". {note.strip()}" if (note or "").strip() else "")
-        alerts.resolve(a.id, actor, msg)
-    return env("ok", f"Box {box} is now recorded on {shelf}; move request resolved.", confidence=1.0, started=t0,
-               sources=[*e.sources, {"type": "alert", "id": f"ALERT-{a.id}", "ref": "move_request resolved"}],
+        now, _ = alerts.get(a.id)
+        if now is not None and now.status != "resolved":  # a box back on its shelf already closed a wrong-shelf alert
+            alerts.resolve(a.id, actor, msg)
+    what = a.type.replace("_", " ")
+    return env("ok", f"Box {box} is now recorded on {shelf}; {what} alert resolved.", confidence=1.0, started=t0,
+               sources=[*e.sources, {"type": "alert", "id": f"ALERT-{a.id}", "ref": f"{a.type} resolved"}],
                data={"alert_id": a.id, "carton": box, "shelf": shelf, "updated": True, "carton_check": e.answer})
 
 

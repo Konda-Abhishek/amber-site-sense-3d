@@ -107,8 +107,18 @@ def announce(code: str, actor: str | None = None, mode: str | None = None) -> di
 
 
 def recent() -> list[dict[str, Any]]:
+    """The last scans, newest first. Each row's answer says what was true when it was scanned; its status is the
+    box's status now, so a box moved back to its shelf (or a resolved alert) is no longer shown red."""
     with _lock:
-        return list(RECENT)
+        rows = [dict(r) for r in RECENT]
+    ids = {r["pin_id"] for r in rows if r.get("pin_id") and r.get("kind") in ("item", "equipment")}
+    if ids:
+        now = {it["id"]: it.get("status", "info") for it in bim.items() if it["id"] in ids}
+        for r in rows:
+            if r.get("pin_id") in now:
+                r["status_at_scan"] = r.get("status")
+                r["status"] = now[r["pin_id"]]
+    return rows
 
 
 # ---------------------------------------------------------------------------------------- demo QR codes
