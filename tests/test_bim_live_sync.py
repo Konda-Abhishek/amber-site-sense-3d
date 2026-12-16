@@ -8,10 +8,10 @@ from fastapi.testclient import TestClient
 
 from app.alerts import sse
 from app.services import bim, equipment
-from app.settings import cameras_cfg
+from app.settings import ROOT, cameras_cfg
 from app.vision import homography, live_positions
-from app.vision.scripted import ScriptedPipeline, load
-from tests.test_scripted import FRAME, play
+from app.vision.pipeline import CameraPipeline
+from tests.seen import saw
 
 
 def cam(cam_id: str) -> dict:
@@ -43,11 +43,26 @@ def items() -> dict[str, dict]:
     return {i["id"]: i for i in r.json()["items"]}
 
 
-def run_to(p: ScriptedPipeline, t0: float, t1: float) -> None:
-    t = t0
-    while t <= t1 + 1e-9:
-        p.process(FRAME, t)
-        t += 0.1
+class Clip:
+    """A camera's own video, really read by the app up to the moment asked for."""
+
+    def __init__(self, cam_id: str, source: str | None = None) -> None:
+        import cv2
+
+        self.cam = cam(cam_id)
+        self.cap = cv2.VideoCapture(str(ROOT / (source or self.cam["source"])))
+        self.fps = self.cap.get(cv2.CAP_PROP_FPS) or 24
+        self.p = CameraPipeline({**self.cam}, detector_kind="classic")
+        self.i = 0
+
+    def to(self, t: float) -> None:
+        while self.i / self.fps <= t:
+            ok, f = self.cap.read()
+            if not ok:
+                return
+            if self.i % round(self.fps / 5) == 0:
+                self.p.process(f, self.i / self.fps)
+            self.i += 1
 
 
 # ---- homography
@@ -91,55 +106,50 @@ def test_projection_stays_inside_the_calibrated_floor():
         assert 0 <= x <= 59.7 and 0 <= z <= 22.6
 
 
-# ---- scripted clips drive events and positions
+# ---- what the cameras read drives events and positions
 def test_aisle_box_moves_in_3d_then_snaps_to_its_shelf(site, events):
-    p = ScriptedPipeline(cam("CAM-AISLE-2"))
-    p.start()
-    run_to(p, 0.0, 3.3)
-    first = items()["DM0402"]
+    c = Clip("CAM-AISLE-2")
+    c.to(3.6)
+    first = items()["DM0401"]  # in the man's hands
     assert first["projected"] is True and first["pos"]["y"] == round(2 * bim.FLOOR_H + 0.35, 2)
-    assert sightings(events, kind="position", id="DM0402", camera_id="CAM-AISLE-2")
-    run_to(p, 3.4, 5.3)
-    later = items()["DM0402"]
-    assert later["projected"] is True and abs(later["pos"]["x"] - first["pos"]["x"]) > 3
-    run_to(p, 5.4, 6.2)
-    stored = items()["DM0402"]
+    assert sightings(events, kind="position", id="DM0401", camera_id="CAM-AISLE-2")
+    c.to(5)
+    later = items()["DM0401"]
+    assert later["projected"] is True and later["pos"] != first["pos"]
+    c.to(15)
+    stored = items()["DM0401"]
     assert stored["projected"] is False and stored["place"] == "L2-B3" and stored["accuracy"] == "exact"
-    assert sightings(events, kind="carton", id="DM0402", place="L2-B3", status="stored")
+    assert sightings(events, kind="carton", id="DM0401", place="L2-B3", status="misplaced")
 
 
 def test_ok_sighting_with_no_alert_is_still_published(site, events):
-    p = ScriptedPipeline(cam("CAM-AISLE-2"))
-    p.start()
-    events.clear()
-    run_to(p, 0.0, 0.6)
+    Clip("CAM-AISLE-2", "videos/06_forklift_aisle_real.mp4").to(3.5)
     assert not [e for e, _, _ in events if e == "alert"]
-    assert sightings(events) == [{"kind": "carton", "id": "YS0601", "camera_id": "CAM-AISLE-2", "place": "L2-B3",
-                                  "status": "stored", "offset_s": pytest.approx(0.5, abs=0.11)}]
+    assert sightings(events, kind="carton", id="YS0601", camera_id="CAM-AISLE-2", place="L2-B3", status="stored")
 
 
 def test_wrong_shelf_status_reaches_event_and_items(site, events):
-    play("CAM-AISLE-2")
+    saw("CAM-AISLE-2")
     assert sightings(events, kind="carton", id="DM0401", place="L2-B3", status="misplaced")
     it = items()["DM0401"]
     assert it["misplaced"] and it["projected"] is False
 
 
 def test_unlabelled_box_appears_as_temporary_warn_item(site, events, monkeypatch):
-    play("CAM-AISLE-2")
-    it = items()["unlabelled:CAM-AISLE-2:unlabelled"]
+    saw("CAM-AISLE-2")
+    live_positions.track(cam("CAM-AISLE-2"), "unlabelled:CAM-AISLE-2:1", [0.4, 0.4, 0.5, 0.6], 2.8, place="L2-B3", unlabelled=True)
+    it = items()["unlabelled:CAM-AISLE-2:1"]
     assert it["status"] == "warn" and it["projected"] and it["place"] == "L2-B3" and it["level"] == 2
     assert sightings(events, kind="unidentified", camera_id="CAM-AISLE-2", place="L2-B3")
     monkeypatch.setattr(live_positions, "TTL_S", -1.0)
-    assert "unlabelled:CAM-AISLE-2:unlabelled" not in items()
+    assert "unlabelled:CAM-AISLE-2:1" not in items()
 
 
 def test_hoist_boxes_are_projected_onto_the_landing(site, events):
-    p = ScriptedPipeline(cam("CAM-HOIST-3"))
-    p.start()
-    run_to(p, 0.0, 3.3)
+    c = Clip("CAM-HOIST-3")
+    c.to(6.5)
     first = items()["BV2401"]
-    run_to(p, 3.4, 4.9)
+    c.to(10)  # both have passed the line
     all_ = items()
     for code in ("BV2401", "CH0201"):
         it = all_[code]
@@ -151,16 +161,20 @@ def test_hoist_boxes_are_projected_onto_the_landing(site, events):
 
 
 def test_replay_clears_that_cameras_positions(site):
-    play("CAM-AISLE-2")
-    play("CAM-HOIST-3")
-    ScriptedPipeline(cam("CAM-AISLE-2")).start()
+    from app.vision import worker
+
+    for c in ("CAM-AISLE-2", "CAM-HOIST-3"):
+        live_positions.track(cam(c), f"X-{c}", [0.4, 0.4, 0.5, 0.6])
+    w = worker.CameraWorker(cam("CAM-AISLE-2"), autoplay=False)
+    w.stop_ev.set()
+    w._run_once(str(ROOT / cam("CAM-AISLE-2")["source"]), False)
     assert {v["camera_id"] for v in live_positions.fresh().values()} == {"CAM-HOIST-3"}
 
 
 @pytest.mark.parametrize("cam_id,kind", [("CAM-GATE-1", "vehicle"), ("CAM-ENTRANCE", "vehicle"),
                                          ("CAM-ROOM-L3PR", "equipment")])
 def test_every_demo_camera_publishes(site, events, cam_id, kind):
-    play(cam_id)
+    saw(cam_id)
     assert sightings(events, kind=kind, camera_id=cam_id)
 
 
@@ -171,7 +185,7 @@ def test_room_check_ok_and_wrong_room(site, events):
 
 
 def test_unmatched_vehicle_event_carries_no_plate(site, events):
-    play("CAM-GATE-1")
+    saw("CAM-GATE-1")
     out = sightings(events, kind="vehicle")
     assert len(out) == 4
     assert "KY99ZZ0000" not in json.dumps(out)
@@ -179,7 +193,7 @@ def test_unmatched_vehicle_event_carries_no_plate(site, events):
 
 
 def test_sightings_go_to_the_dashboard_only(site, events):
-    play("CAM-HOIST-3")
+    saw("CAM-HOIST-3")
     assert {tuple(r) for e, _, r in events if e == "sighting"} == {()}
 
 

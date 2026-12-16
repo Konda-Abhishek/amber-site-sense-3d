@@ -34,6 +34,7 @@ class VehicleObservation:
     ocr_mean: float = 0.0
     frames: int = 0
     pass_code: str | None = None
+    pass_reads: int | None = None       # in how many pictures the gate pass QR was read (None: not counted)
     direction: str = "in"
     plate_crop: np.ndarray | None = None  # already cropped plate image (never a full frame)
     video_offset_s: float | None = None
@@ -140,6 +141,11 @@ def _handle_observation(obs: VehicleObservation) -> Envelope:
         reason = "no plate or gate pass could be read"
 
     status = gate_status(confidence) if booking else "unmatched"
+    if booking and by_pass is not None and obs.pass_reads is not None:
+        # The pass decides who it is; how sure we are comes from how often it was read and how clear the plate was.
+        factors["pass_reads"] = obs.pass_reads
+        agree = 0.9 + 0.1 * obs.ocr_mean if plate else 0.9
+        confidence = round(min(0.99, (1 - 0.4 ** max(1, obs.pass_reads)) * agree), 3)
     if status == "ok" and booking:
         return _arrive(booking, obs, plate, confidence, factors, cam_src, t0)
     if status == "needs_human" and booking:

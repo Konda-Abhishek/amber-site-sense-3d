@@ -4,7 +4,7 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
-from tests.test_scripted import play
+from tests.seen import saw
 
 ALL_CAMS = ("CAM-GATE-1", "CAM-HOIST-3", "CAM-AISLE-2", "CAM-POV", "CAM-ROOM-L3PR")
 
@@ -12,7 +12,7 @@ ALL_CAMS = ("CAM-GATE-1", "CAM-HOIST-3", "CAM-AISLE-2", "CAM-POV", "CAM-ROOM-L3P
 @pytest.fixture()
 def client(site):
     for cam in ALL_CAMS:
-        play(cam)
+        saw(cam)
     from app.main import app
 
     return TestClient(app)  # no `with`: the lifespan (camera threads) does not start

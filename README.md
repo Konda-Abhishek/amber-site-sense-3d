@@ -56,7 +56,7 @@ Amber is **MCP-compatible with Amber AI** and any standard MCP host, exposing **
 
 ```mermaid
 flowchart LR
-    A["Site Cameras / Webcam / RTSP<br/>(Gate, Hoist, Aisle, Room, POV)"] --> B["CameraWorker<br/>(Live Vision or Scripted Demo)"]
+    A["Site Cameras / Webcam / RTSP<br/>(Gate, Hoist, Aisle, Room, POV)"] --> B["CameraWorker<br/>(Live Vision)"]
     P["Phone / Glasses (/m)<br/>On-device QR + Nameplate + POV"] --> C["Rules & Confidence Engine<br/>(Vehicles, Cartons, Equipment)"]
     B --> C
     C --> D["SQLite (WAL) +<br/>Project Records (PO, Last Mile, OFCI)"]
@@ -126,17 +126,18 @@ sequenceDiagram
 
 ## Demo Walkthrough
 
-> **Note:** Demo clips run in *scripted mode*: detections are replayed from each clip's `.script.json` through the real rules, alerts, and tools (vision is bypassed). Remove `script:` in `config/cameras.yaml` to run the real vision pipeline.
+> **Note:** Every camera runs the real vision pipeline on its clip: QR codes, shelf and room markers and number plates are read from the picture, and confidence is worked out from how often and how clearly they were read. The footage is sample video; in `*_real.mp4` readable codes were added to the boxes and racks. The `.script.json` files are fixed replays used only by the tests and the Amber evaluation.
 
 | Camera / Page | Trigger | What It Demonstrates |
 |---|---|---|
 | **L3 plant room** (`05_install_room.mp4`) | Press Play | `CH-2` chiller tag detected in `L3-PR-01` → *wrong room, stop install* (critical) |
 | **Phone `/m` → Verify** | Upload `data/samples/nameplate_wrong.jpg` | Serial mismatch against OFCI register → *Hold receipt* |
+| **Receiver POV** (`01_gate_pov.mp4`) | Press Play, let it finish | Reads 5 of 6 boxes and saves the count → *short delivery*, `DM0402` missing |
 | **Phone `/m` → Receive** | Load `videos/01_gate_pov.mp4` | Counts 5 of 6 cartons → *short delivery*, `DM0402` missing + Evidence Pack ZIP |
 | **Gate 1 North** (`04_gate_vehicles.mp4`) | Press Play | Misread plate → *needs confirm*; `KY01AB1234` + pass → *arrived* (auto-resolves); `KY02CD5678` → *wrong gate*; `KY99ZZ0000` → *unexpected vehicle* (hash only) |
 | **Site entrance road** (`07_site_entrance.mp4`) | Press Play | Tracks plate `93H07560` and marks `DEL-2245` *arrived* |
-| **Hoist landing L3** (`02_hoist_l3.mp4`) | Press Play | `BV2401` → *wrong floor* (red box); `CH0201` → *L3 ok* (green box) |
-| **Floor 2 Store aisle** (`06_forklift_aisle.mp4`) | Press Play | Tracks `DM0401` to wrong shelf `L2-B1` (red, blinks shelf lights); unlabelled stack → *unidentified object* |
+| **Hoist landing L3** (`02_hoist_l3_real.mp4`) | Press Play | `BV2401` → *wrong floor* (red box); `CH0201` → *L3 ok* (green box) |
+| **Floor 2 Store aisle** (`06_aisle_l2_rack_real.mp4`; `06_forklift_aisle_real.mp4` in the source list) | Press Play | Tracks `DM0401` to wrong shelf `L2-B3` (red, blinks shelf lights) |
 
 ---
 
@@ -180,14 +181,14 @@ sequenceDiagram
 │   ├── routers/        # FastAPI endpoints (core, network, maps, bim)
 │   ├── rules/          # Vehicle & carton state machines + confidence scoring
 │   ├── services/       # Deliveries, equipment, evidence packs, 2D/3D routing, Kaya mocks
-│   ├── vision/         # CameraWorker, ANPR, QR/ArUco, detector, scripted playback
+│   ├── vision/         # CameraWorker, ANPR, QR/ArUco, detector, confidence
 │   ├── main.py         # FastAPI app entry point
 │   └── mcp_server.py   # FastMCP server (stdio + streamable HTTP)
 ├── config/             # cameras.yaml, settings.yaml, site_map.yaml, zones.yaml
 ├── data/               # seed.json, kaya_mock/, sample images
 ├── firmware/           # ESP32-C3 PlatformIO firmware & Python simulator
-├── scripts/            # setup, eval_amber, track_box, make_labels, mcp_smoke, make_cert
+├── scripts/            # setup, eval_amber, make_labels, mcp_smoke, make_cert
 ├── tests/              # Unit, integration, and Amber eval test suite
-├── videos/             # Demo clips & .script.json timelines
+├── videos/             # Sample camera clips
 └── web/                # Dashboard (/), Supervisor (/s), Phone (/m) frontends
 ```

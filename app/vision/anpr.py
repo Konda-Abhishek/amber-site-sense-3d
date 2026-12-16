@@ -75,7 +75,9 @@ def _rapid_text(crop: np.ndarray) -> tuple[str, float]:
     if crop.shape[0] < 48:
         crop = cv2.resize(crop, None, fx=48 / crop.shape[0], fy=48 / crop.shape[0], interpolation=cv2.INTER_CUBIC)
     # recognition only (no text detection): plate crops are already one line of text -> ~10x faster
-    res, _ = _rapid(crop, use_det=False, use_cls=False, use_rec=True)
+    # (rapidocr 1.2 ignores those switches and searches the crop first, 0.6 s a plate: ask its recogniser directly)
+    only_rec = getattr(_rapid, "text_recognizer", None)
+    res, _ = only_rec([crop]) if only_rec else _rapid(crop, use_det=False, use_cls=False, use_rec=True)
     if not res:
         return "", 0.0
     # rapidocr 1.2 answers [box, text, score], later versions [text, score]

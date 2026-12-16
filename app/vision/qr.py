@@ -98,3 +98,24 @@ def decode_crop(frame: np.ndarray, box: tuple[int, int, int, int], pattern: re.P
     for r in reads:
         r.poly = r.poly / scale + np.array([x1, y1], np.float32)
     return reads
+
+
+def decode_wide(frame: np.ndarray, pattern: re.Pattern[str] | None = ANY_RE) -> list[QRRead]:
+    """Decode a whole camera picture. The reader shrinks what it is given, so small codes get lost in an HD picture:
+    also look at six overlapping parts of it. One result per code (the largest)."""
+    out = decode(frame, pattern)
+    h, w = frame.shape[:2]
+    if w >= 1600:
+        tw, th = int(w / 2.5), int(h / 1.75)  # 3 x 2 parts, a quarter overlap
+        for j in range(2):
+            for i in range(3):
+                x, y = int(i * tw * 0.75), int(j * th * 0.75)
+                for r in decode(frame[y:y + th, x:x + tw], pattern):
+                    r.poly = r.poly + np.array([x, y], np.float32)
+                    out.append(r)
+    best: dict[str, QRRead] = {}
+    for r in out:
+        size = lambda q: (q.bbox[2] - q.bbox[0]) * (q.bbox[3] - q.bbox[1])  # noqa: E731
+        if r.text not in best or size(r) > size(best[r.text]):
+            best[r.text] = r
+    return list(best.values())

@@ -313,7 +313,8 @@ def _cameras(anchors: dict[str, dict[str, Any]], gates: list[dict[str, Any]], ro
             a = anchors.get(f"L{lv}-CORR") or anchors["YARD"]
             covers, pos, look = f"L{lv}-CORR", (a["x"], a["y"] + 3, a["z"]), (a["x"] + 4, a["y"], a["z"])
         gate_video = next((g.get("video") for g in gates if g["id"] == covers and g.get("video")), None)
-        aisle_video = "/videos/06_aisle_l2_rack.mp4" if cid == "CAM-AISLE-2" and (ROOT / "videos" / "06_aisle_l2_rack.mp4").exists() else None
+        src = str(c.get("source") or "")  # the store camera's own recording, so both views show the same boxes
+        aisle_video = f"/{src}" if cid == "CAM-AISLE-2" and src.startswith("videos/") and (ROOT / src).exists() else None
         cam_video = gate_video or aisle_video
         out.append({"id": cid, "name": dsp.camera_name(cid) if hasattr(dsp, "camera_name") else c["name"],
                     "level": lv, "kind": kind, "covers": covers, "covers_name": anchors.get(covers, {}).get("label", ""),

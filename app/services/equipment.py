@@ -102,10 +102,11 @@ def verify_serial(key: str, serial: str | None, model: str | None = None, ocr_co
     return ev
 
 
-def room_check(key: str, room_id_or_code: str, source: dict[str, Any] | None = None, actor: str = "camera") -> Envelope:
+def room_check(key: str, room_id_or_code: str, source: dict[str, Any] | None = None, actor: str = "camera",
+               confidence: float = 0.97, factors: dict[str, Any] | None = None) -> Envelope:
     from app.vision import live_positions
 
-    ev = _room_check(key, room_id_or_code, source)
+    ev = _room_check(key, room_id_or_code, source, confidence, factors)
     d, src = ev.data or {}, source or {}
     status = "unmatched" if ev.status == "unmatched" else "staged" if d.get("match") else "wrong_room"
     live_positions.sighting("equipment", d.get("equipment") or key, src.get("id"), d.get("seen_room"), status,
@@ -113,7 +114,8 @@ def room_check(key: str, room_id_or_code: str, source: dict[str, Any] | None = N
     return ev
 
 
-def _room_check(key: str, room_id_or_code: str, source: dict[str, Any] | None) -> Envelope:
+def _room_check(key: str, room_id_or_code: str, source: dict[str, Any] | None, confidence: float,
+                factors: dict[str, Any] | None) -> Envelope:
     t0 = time.perf_counter()
     e = find(key)
     with session() as s:
@@ -135,7 +137,7 @@ def _room_check(key: str, room_id_or_code: str, source: dict[str, Any] | None) -
             x.installed_room_id, x.status = room.id, "staged" if x.status != "installed" else x.status
             s.add(x)
             s.commit()
-        return env("ok", f"{e.tag} is in {room.id}, its scheduled install room.", confidence=0.97, sources=src,
+        return env("ok", f"{e.tag} is in {room.id}, its scheduled install room.", confidence=confidence, factors=factors or {}, sources=src,
                    data={**data, "match": True}, started=t0, models=["wechat_qrcode", "aruco"])
     with write_lock, session() as s:
         x = s.get(Equipment, e.id)
@@ -147,7 +149,7 @@ def _room_check(key: str, room_id_or_code: str, source: dict[str, Any] | None) -
     _ofci_writeback(sx)
     msg = (f"{e.tag} {e.description.replace(e.tag, '').strip() or 'unit'} (serial {serial}) is in {room.id}. "
            f"It is scheduled for {e.install_room_id}. Stop install.")
-    ev = env("ok", msg, confidence=0.97, sources=src, data={**data, "match": False}, started=t0,
+    ev = env("ok", msg, confidence=confidence, factors=factors or {}, sources=src, data={**data, "match": False}, started=t0,
              models=["wechat_qrcode", "aruco"])
     alerts.raise_alert("wrong_room", msg, envelope=ev, equipment_id=e.id, camera_id=(source or {}).get("id"),
                        zone_ids=[routing.zone_for_level(room.level), routing.zone_for_level(target.level if target else None)])

@@ -9,7 +9,7 @@ import pytest
 from sqlmodel import select
 
 from app import display as dsp
-from tests.test_scripted import play
+from tests.seen import saw
 
 # Codes that must never reach the first-page wording (they belong in "Details").
 CODES = re.compile(r"KYC1|DEL-\d|BK-|\bL\d-[A-Z]|Z-(GATE|L\d)|GATE-\d|CAM-|SUP-|PO-\d|RCV-")
@@ -114,7 +114,7 @@ def test_display_message_each_alert_type(site, type_):
 def test_wrong_floor_wording(site):
     from app.alerts import service as alerts
 
-    play("CAM-HOIST-3")
+    saw("CAM-HOIST-3")
     a = next(x for x in alerts.open_alerts(include_resolved=True) if x.type == "wrong_floor")
     m = dsp.alert_message(a)
     assert m["headline"] == "Ball valves (2 in) are on the wrong floor."
@@ -130,7 +130,7 @@ def test_delivery_log_rows_and_journey(site):
     from app.services import delivery_log
 
     for cam in ("CAM-GATE-1", "CAM-HOIST-3", "CAM-AISLE-2"):
-        play(cam)
+        saw(cam)
     log = delivery_log.build(date="today")
     rows = log["rows"]
     assert rows
@@ -183,9 +183,9 @@ def test_journey_keeps_path_order_when_tiles_play_out_of_order(site):
     from app.services import delivery_log
 
     clock.freeze(datetime(2026, 12, 3, 14, 0, 0))
-    play("CAM-HOIST-3")
+    saw("CAM-HOIST-3")
     clock.freeze(datetime(2026, 12, 3, 14, 1, 0))
-    play("CAM-GATE-1")
+    saw("CAM-GATE-1")
     wf = _row(delivery_log.build(date="today"), "Wrong floor", "Ball valve")
     texts = [e["text"] for e in wf["journey"]]
     i_arr = next(i for i, t in enumerate(texts) if t.startswith("Truck arrived"))
@@ -201,7 +201,7 @@ def test_delivery_log_missing_and_not_arrived(site):
     from app.services import delivery_log
     from tests.conftest import booking
 
-    play("CAM-POV")  # the receiver's count finds a box missing
+    saw("CAM-POV")  # the receiver's count finds a box missing
     log = delivery_log.build(date="all")
     miss = [r for r in log["rows"] if r["status_word"] == "Missing"]
     assert miss and all(r["place"] == "Not on the truck" and r["status_level"] == "crit" for r in miss)
@@ -223,7 +223,7 @@ def test_delivery_log_api(site):
 
     from app.main import app
 
-    play("CAM-HOIST-3")
+    saw("CAM-HOIST-3")
     r = TestClient(app).get("/api/delivery_log", params={"date": "today"})
     assert r.status_code == 200
     body = r.json()
@@ -234,20 +234,14 @@ def test_delivery_log_api(site):
 
 
 # ------------------------------------------------------------------------------------------ clips are read-only
-def test_clip_frames_never_fire_or_reset(site, monkeypatch):
+def test_watching_a_clip_changes_nothing(site):
     from fastapi.testclient import TestClient
 
     from app.db import session
     from app.main import app
     from app.models import Alert, Carton, Sighting
-    from app.vision import scripted
-    from app.vision.worker import MANAGER
 
-    p = play("CAM-HOIST-3")
-    monkeypatch.setitem(MANAGER.workers, "CAM-HOIST-3", SimpleNamespace(pipeline=p))
-    calls = []
-    monkeypatch.setattr(scripted, "reset", lambda *a, **k: calls.append("reset"))
-    monkeypatch.setattr(scripted.ScriptedPipeline, "start", lambda self: calls.append("start"))
+    saw("CAM-HOIST-3")
 
     def snapshot():
         with session() as s:
@@ -255,15 +249,12 @@ def test_clip_frames_never_fire_or_reset(site, monkeypatch):
                     len(s.exec(select(Sighting)).all()),
                     sorted((c.id, c.status, c.last_seen_shelf_id) for c in s.exec(select(Carton)).all()))
 
-    before, n_results = snapshot(), len(p.results)
-    off = next(r for r in p.results if r.get("alert")) if any(r.get("alert") for r in p.results) else {"t": 2.0}
+    before = snapshot()
     client = TestClient(app)  # no context manager: no lifespan, no camera workers
     info = client.get("/api/cameras/CAM-HOIST-3/clip", params={"offset_s": 2.2})
     assert info.status_code == 200 and info.json()["start_s"] == 0.0
     for t in (0.0, 0.1, 2.2, 6.0, 1.0, 10.0, 0.5):  # forward, seek back, jump ahead
         r = client.get("/api/cameras/CAM-HOIST-3/clip.jpg",
-                       params={"t": t, "at": "2026-12-03T14:00:00", "at_t": off.get("t", 2.0)})
+                       params={"t": t, "hl": "0.2,0.2,0.4,0.4"})
         assert r.status_code == 200 and r.headers["content-type"] == "image/jpeg" and r.content[:2] == b"\xff\xd8"
     assert snapshot() == before
-    assert len(p.results) == n_results
-    assert calls == []

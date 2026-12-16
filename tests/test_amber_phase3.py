@@ -13,7 +13,7 @@ from app.amber import actions as A
 from app.amber import context as ctx
 from app.amber import resolve as R
 from app.amber import tools as T
-from tests.test_scripted import play
+from tests.seen import saw
 from app.settings import cameras_cfg
 
 ALL_CAMS = ("CAM-GATE-1", "CAM-HOIST-3", "CAM-AISLE-2", "CAM-POV", "CAM-ROOM-L3PR")
@@ -22,7 +22,7 @@ ALL_CAMS = ("CAM-GATE-1", "CAM-HOIST-3", "CAM-AISLE-2", "CAM-POV", "CAM-ROOM-L3P
 @pytest.fixture()
 def played(site):
     for cam in ALL_CAMS:
-        play(cam)
+        saw(cam)
     ctx.forget()
     yield site
     ctx.forget()

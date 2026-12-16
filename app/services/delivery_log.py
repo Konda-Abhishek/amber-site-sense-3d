@@ -94,7 +94,7 @@ class _Ctx:
             self.reads = list(s.exec(select(VehicleRead).order_by(VehicleRead.id)).all())
             self.issues = list(s.exec(select(DeliveryIssue).order_by(DeliveryIssue.id)).all())
             self.gates = {g.id: g for g in s.exec(select(Gate)).all()}
-            # alerts retired by a scenario replay are history of an earlier run: leave them out
+            # older databases hold alerts retired by a replay (":replay:" keys): leave them out
             self.alerts = [a for a in s.exec(select(Alert).order_by(Alert.id)).all()
                            if ":replay:" not in (a.dedup_key or "")]
         self.pov = dsp.pov_camera_id(self.n)

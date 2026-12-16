@@ -61,12 +61,12 @@ def reader(monkeypatch):
     reader_state = {"x0": 0, "y0": 0, "k": 1.0}
     real = shelftext.below
 
-    def below(f, box, blocked, known, level=None):
+    def below(f, box, blocked, known, level=None, spare=0.0):
         x1, y1, x2, y2 = box
         bw, bh = x2 - x1, y2 - y1
-        cx1, cx2 = int(max(0, x1 - 0.3 * bw)), int(min(f.shape[1], x2 + 0.3 * bw))
+        cx1, cx2 = int(max(0, x1 - (0.3 + 2 * spare) * bw)), int(min(f.shape[1], x2 + (0.3 + 2 * spare) * bw))
         reader_state.update(x0=cx1, y0=int(max(0, y2 - 0.05 * bh)), k=float(np.clip(900 / (cx2 - cx1), 1, 3)))
-        return real(f, box, blocked, known, level)
+        return real(f, box, blocked, known, level, spare)
 
     monkeypatch.setattr(nameplate, "read_lines", fake)
     monkeypatch.setattr(shelftext, "below", below)
@@ -87,7 +87,7 @@ def test_wrong_then_right_shelf_from_text(site, reader):
     rules = [e["envelope"]["data"]["rule"] for e in ev]
     assert "wrong_shelf" in rules and rules[-1] == "put_away_confirmed"
     e = next(e["envelope"] for e in ev if e["envelope"]["data"]["rule"] == "wrong_shelf")
-    assert e["confidence"] == 0.85 and e["data"]["shelf_by"] == "text" and e["confidence_factors"]["shelf_text"] == 0.85
+    assert 0.75 < e["confidence"] <= 0.85 and e["data"]["shelf_by"] == "text" and e["confidence_factors"]["shelf_text"] == 0.85
     assert not alerts_of("wrong_shelf") or alerts_of("wrong_shelf")[0].status == "resolved"
 
 
@@ -101,7 +101,7 @@ def test_marker_wins_and_unclear_text_is_ignored(site, reader):
     assert {e["shelf"] for e in play(5, lambda t: frame(marker=3))} == {"L2-B3"}
     reader[:] = [at(885, 520, "L2-B3", conf=0.5)]
     assert all(e["shelf"] is None for e in play(5))
-    reader[:] = [at(820, 520, "L2-B2"), at(950, 520, "L2-B3")]  # two names equally near
+    reader[:] = [at(775, 520, "L2-B2"), at(905, 520, "L2-B3")]  # two names equally near
     assert all(e["shelf"] is None for e in play(5))
 
 

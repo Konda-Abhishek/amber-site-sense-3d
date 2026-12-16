@@ -116,16 +116,14 @@ async function liveTab() {
       const sel = $(".cam-src", t);
       sel.onchange = async () => {
         let val = sel.value;
-        let script = sel.selectedOptions[0]?.dataset.script || null;
         if (val === "__custom__") {
           const entered = prompt("Enter stream URL (rtsp://...), video path (videos/...), or webcam index (0, 1, 2):", c.source || "");
           if (!entered || !entered.trim()) { sel.value = c.source || ""; return; }
           val = entered.trim();
-          script = null;
         }
         sel.disabled = true;
         try {
-          await api(`/api/cameras/${c.id}/source`, { json: { source: val, script, autoplay: true } });
+          await api(`/api/cameras/${c.id}/source`, { json: { source: val, autoplay: true } });
         } finally {
           sel.disabled = false;
         }
@@ -146,7 +144,7 @@ async function liveTab() {
     }
     const sel = $(".cam-src", t);
     if (!sel.options.length && camSources.length) {
-      const opts = camSources.map((s) => `<option value="${esc(s.source)}" data-script="${esc(s.script || "")}">${esc(s.label)}</option>`).join("");
+      const opts = camSources.map((s) => `<option value="${esc(s.source)}">${esc(s.label)}</option>`).join("");
       sel.innerHTML = `${opts}<option value="__custom__">Custom URL / path…</option>`;
     }
     if (c.source && ![...sel.options].some((o) => o.value === c.source)) {
@@ -212,7 +210,7 @@ async function dlRefresh() {
 }
 setInterval(() => { if (current === "deliveries" && !document.hidden) dlRefresh(); }, 3000);
 
-// ---- side panel + clip player (reads /clip.jpg only: never fires events or resets a camera) ----
+// ---- side panel + clip player (reads /clip.jpg only: never touches a camera) ----
 let openKey = null;
 const pl = { cam: null, start: 0, end: 0, t: 0, at: null, at_t: 0, offset: 0, playing: false, timer: null, gen: 0, level: "info" };
 const PLAY_ICON = '<svg><use href="#i-play"/></svg>';
@@ -227,7 +225,6 @@ function plFrame() {
   const g = pl.gen, t0 = performance.now();
   const img = $("#pl-img");
   const q = new URLSearchParams({ t: pl.t.toFixed(2) });
-  if (pl.at) { q.set("at", pl.at); q.set("at_t", String(pl.at_t)); }
   img.onload = () => {
     if (g !== pl.gen || !pl.playing) return;
     if (pl.t >= pl.end - 0.001) { plPause(); return; }

@@ -12,58 +12,32 @@ from app.amber import search as S
 from app.amber import tools as T
 
 
+def _seen(site, *cams: str):
+    from app import display
+    from tests.seen import saw
+
+    display.forget()
+    for cam in cams:
+        saw(cam)
+    return site
+
+
 @pytest.fixture()
-def demo_clips(site):
-    """Play every scripted clip once, exactly like the demo and the eval script do."""
-    from app import display
-    from app.settings import cameras_cfg
-    from app.vision.scripted import ScriptedPipeline, load
-
-    display.forget()
-    frame = np.zeros((720, 1280, 3), np.uint8)
-    for cam in cameras_cfg():
-        if not cam.get("script"):
-            continue
-        p = ScriptedPipeline(cam, load(cam["script"]))
-        p.start()
-        end = max([e["t"] for e in p.events] + [0]) + 1
-        t = 0.0
-        while t <= end:
-            p.process(frame, t)
-            t += 0.2
-    return site
-
-
-def _play_kinds(site, kinds: tuple[str, ...]):
-    from app import display
-    from app.settings import cameras_cfg
-    from app.vision.scripted import ScriptedPipeline, load
-
-    display.forget()
-    frame = np.zeros((720, 1280, 3), np.uint8)
-    for cam in cameras_cfg():
-        if not cam.get("script") or cam.get("kind") not in kinds:
-            continue
-        p = ScriptedPipeline(cam, load(cam["script"]))
-        p.start()
-        end = max([e["t"] for e in p.events] + [0]) + 1
-        t = 0.0
-        while t <= end:
-            p.process(frame, t)
-            t += 0.2
-    return site
+def all_seen(site):
+    """Every camera has seen its usual moment once."""
+    return _seen(site, "CAM-GATE-1", "CAM-HOIST-3", "CAM-AISLE-2", "CAM-ROOM-L3PR", "CAM-POV")
 
 
 @pytest.fixture()
 def gate_clips(site):
     """Only the gate cameras: the truck arrives, but nothing has been counted or seen on a shelf yet."""
-    return _play_kinds(site, ("gate",))
+    return _seen(site, "CAM-GATE-1")
 
 
 @pytest.fixture()
 def arrival_clips(site):
     """Gate plus the receiving scan: the count happens (and can be short), with no shelf camera yet."""
-    return _play_kinds(site, ("gate", "pov"))
+    return _seen(site, "CAM-GATE-1", "CAM-POV")
 
 
 def _qr_frame(text: str, px: int = 420):
@@ -89,20 +63,17 @@ class _Worker:
         self.frame_at = time.monotonic() - age_s
 
 
-def _camera(monkeypatch, frame=None, age_s: float = 0.0, status: str = "live", source: str = "0",
-            script: str | None = None):
+def _camera(monkeypatch, frame=None, age_s: float = 0.0, status: str = "live", source: str = "0"):
     """Install a camera config and a worker for CAM-AISLE-2. source "0" is a webcam, a file is a replay."""
     from app.vision.worker import MANAGER
 
     cfg = {"id": "CAM-AISLE-2", "name": "Floor 2 Store aisle", "kind": "aisle", "level": 2, "source": source}
-    if script:
-        cfg["script"] = script
     monkeypatch.setitem(MANAGER.configs, "CAM-AISLE-2", cfg)
     monkeypatch.setitem(MANAGER.workers, "CAM-AISLE-2", _Worker(frame, age_s, status))
 
 
 # -------------------------------------------------------------------------------------------- records
-def test_finds_both_cartons_and_keeps_the_gate_conflict(demo_clips):
+def test_finds_both_cartons_and_keeps_the_gate_conflict(all_seen):
     e = S.find_item("AHU-3 damper kit")
     assert e.status == "ok"
     codes = {c["code"]: c for c in e.data["cartons"]}
@@ -123,13 +94,13 @@ def test_before_the_delivery_arrives_nothing_is_guessed(site):
     assert "has not been received" in e.answer
 
 
-def test_ambiguous_words_offer_choices(demo_clips):
+def test_ambiguous_words_offer_choices(all_seen):
     e = S.find_item("valves")
     assert e.status == "needs_human" and e.data["choices"]
     assert {c["label"] for c in e.data["choices"]} == {"Ball valves (2 in)", "Butterfly valves (3 in)"}
 
 
-def test_next_places_carry_their_source_and_coverage(demo_clips):
+def test_next_places_carry_their_source_and_coverage(all_seen):
     e = S.find_item("AHU-3 damper kit")
     places = {p["place"]: p for p in e.data["next_places"]}
     assert places["L2-B2"]["source"] == "purchase order line"
@@ -138,7 +109,7 @@ def test_next_places_carry_their_source_and_coverage(demo_clips):
         assert places["receiving / gate"]["camera"] == "no shelf camera for that place"
 
 
-def test_search_never_writes_a_sighting_a_move_or_an_alert(demo_clips):
+def test_search_never_writes_a_sighting_a_move_or_an_alert(all_seen):
     from app.alerts.service import open_alerts
     from app.db import session
     from app.models import Carton, Sighting
@@ -154,17 +125,17 @@ def test_search_never_writes_a_sighting_a_move_or_an_alert(demo_clips):
 
 
 # -------------------------------------------------------------------------------------------- cameras
-def test_demo_clip_is_labelled_replay_and_never_claims_live(demo_clips, monkeypatch):
-    _camera(monkeypatch, _qr_frame("KYC1:DM0401"), script="videos/06_forklift_aisle.script.json")
+def test_recorded_video_is_labelled_and_never_claims_live(all_seen, monkeypatch):
+    _camera(monkeypatch, _qr_frame("KYC1:DM0401"), source="videos/06_forklift_aisle_real.mp4")
     e = S.find_item("AHU-3 damper kit")
     check = e.data["camera_checks"][0]
-    assert check["result"] == "sample_only" and "demo clip" in check["reason"]
+    assert check["result"] == "replay_only" and "recorded file" in check["reason"]
     assert e.data["live_checked"] is False and e.data["state"] == "replay_only"
-    assert "(demo replay)" in e.answer
+    assert "(recorded video)" in e.answer
     assert "sees it in its view" not in e.answer
 
 
-def test_live_frame_with_the_exact_code_proves_view_not_shelf(demo_clips, monkeypatch):
+def test_live_frame_with_the_exact_code_proves_view_not_shelf(all_seen, monkeypatch):
     _camera(monkeypatch, _qr_frame("KYC1:DM0401"))
     e = S.find_item("AHU-3 damper kit")
     check = e.data["camera_checks"][0]
@@ -175,7 +146,7 @@ def test_live_frame_with_the_exact_code_proves_view_not_shelf(demo_clips, monkey
     assert "local webcam" in e.answer
 
 
-def test_one_matched_carton_never_stands_in_for_the_other(demo_clips, monkeypatch):
+def test_one_matched_carton_never_stands_in_for_the_other(all_seen, monkeypatch):
     _camera(monkeypatch, _qr_frame("KYC1:DM0401"))
     e = S.find_item("AHU-3 damper kit")
     live = {c["code"]: (c.get("live") or {}).get("result") for c in e.data["cartons"]}
@@ -183,7 +154,7 @@ def test_one_matched_carton_never_stands_in_for_the_other(demo_clips, monkeypatc
     assert "DM0401" in e.answer and "DM0402 in its view" not in e.answer
 
 
-def test_live_frame_without_the_code_never_proves_absence(demo_clips, monkeypatch):
+def test_live_frame_without_the_code_never_proves_absence(all_seen, monkeypatch):
     _camera(monkeypatch, np.full((720, 960, 3), 255, np.uint8))
     e = S.find_item("AHU-3 damper kit")
     assert e.data["camera_checks"][0]["result"] == "not_visible"
@@ -191,7 +162,7 @@ def test_live_frame_without_the_code_never_proves_absence(demo_clips, monkeypatc
     assert "does not prove it is gone" in e.answer
 
 
-def test_stale_feed_is_unavailable_not_absent(demo_clips, monkeypatch):
+def test_stale_feed_is_unavailable_not_absent(all_seen, monkeypatch):
     _camera(monkeypatch, _qr_frame("KYC1:DM0401"), age_s=60.0)
     e = S.find_item("AHU-3 damper kit")
     check = e.data["camera_checks"][0]
@@ -200,14 +171,14 @@ def test_stale_feed_is_unavailable_not_absent(demo_clips, monkeypatch):
     assert "could not be checked just now" in e.answer
 
 
-def test_a_file_source_is_replay_not_live(demo_clips, monkeypatch):
+def test_a_file_source_is_replay_not_live(all_seen, monkeypatch):
     _camera(monkeypatch, _qr_frame("KYC1:DM0401"), source="videos/06_forklift_aisle.mp4")
     e = S.find_item("AHU-3 damper kit")
     assert e.data["camera_checks"][0]["result"] == "replay_only"
     assert e.data["live_checked"] is False and e.data["state"] == "replay_only"
 
 
-def test_a_stream_url_alone_is_not_accepted_as_live(demo_clips, monkeypatch):
+def test_a_stream_url_alone_is_not_accepted_as_live(all_seen, monkeypatch):
     _camera(monkeypatch, _qr_frame("KYC1:DM0401"), source="rtsp://10.0.0.9/aisle")
     e = S.find_item("AHU-3 damper kit")
     check = e.data["camera_checks"][0]
@@ -216,7 +187,7 @@ def test_a_stream_url_alone_is_not_accepted_as_live(demo_clips, monkeypatch):
     assert "could not be checked" in e.answer
 
 
-def test_camera_count_and_budget_are_clamped(demo_clips, monkeypatch):
+def test_camera_count_and_budget_are_clamped(all_seen, monkeypatch):
     _camera(monkeypatch, _qr_frame("KYC1:DM0401"))
     e = S.find_item("AHU-3 damper kit", max_cameras=99, budget_s=9999)
     assert e.data["budget"]["cameras"] == S.MAX_CAMERAS and e.data["budget"]["seconds"] == S.MAX_BUDGET_S
@@ -233,7 +204,7 @@ def test_candidate_order_covers_both_the_seen_level_and_the_assigned_level():
     assert S._candidate_cameras(rows) == ["CAM-AISLE-2"]  # the assigned level is still checked
 
 
-def test_recorded_evidence_is_metadata_only(demo_clips):
+def test_recorded_evidence_is_metadata_only(all_seen):
     e = S.find_item("AHU-3 damper kit")
     assert "ui_action" not in e.data and "clip" not in e.data and "links" not in e.data
     rec = e.data["recorded"][0]
@@ -241,12 +212,12 @@ def test_recorded_evidence_is_metadata_only(demo_clips):
     assert rec["at"] and rec["time"]
 
 
-def test_provenance_does_not_change_when_the_camera_is_switched_to_a_webcam(demo_clips, monkeypatch):
+def test_provenance_does_not_change_when_the_camera_is_switched_to_a_webcam(all_seen, monkeypatch):
     first = S.find_item("AHU-3 damper kit")
-    assert "(demo replay)" in first.answer and first.data["live_checked"] is False
+    assert "(recorded video)" in first.answer and first.data["live_checked"] is False
     _camera(monkeypatch, _qr_frame("KYC1:DM0401"))
     second = S.find_item("AHU-3 damper kit")
-    assert "(demo replay)" in second.answer  # the old record keeps its label
+    assert "(recorded video)" in second.answer  # the old record keeps its label
     assert "local webcam" in second.answer and second.data["live_checked"] is True
     assert second.data["recorded"][0]["replay"] is True
 
@@ -295,7 +266,7 @@ def test_unknown_delivery_record_is_not_a_missing_box(site, monkeypatch):
     assert "missing" not in e.answer.lower()
 
 
-def test_steps_taken_are_visible(demo_clips):
+def test_steps_taken_are_visible(all_seen):
     e = S.find_item("AHU-3 damper kit")
     steps = e.data["steps"]
     assert 3 <= len(steps) <= 4
@@ -303,7 +274,7 @@ def test_steps_taken_are_visible(demo_clips):
     assert all(step in e.answer for step in steps)
 
 
-def test_ask_amber_handles_i_cant_find_box(demo_clips, monkeypatch):
+def test_ask_amber_handles_i_cant_find_box(all_seen, monkeypatch):
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     monkeypatch.setenv("AMBER_PROVIDER", "offline")
@@ -316,7 +287,7 @@ def test_ask_amber_handles_i_cant_find_box(demo_clips, monkeypatch):
 
 
 # -------------------------------------------------------------------------------------------- wiring
-def test_ask_amber_finds_an_item_without_a_model(demo_clips, monkeypatch):
+def test_ask_amber_finds_an_item_without_a_model(all_seen, monkeypatch):
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     monkeypatch.setenv("AMBER_PROVIDER", "offline")
@@ -328,7 +299,7 @@ def test_ask_amber_finds_an_item_without_a_model(demo_clips, monkeypatch):
     assert body["data"]["tools"] == ["find_item"] and body["data"]["provider"] == "offline-rules"
     call = body["data"]["tool_calls"][0]
     assert {c["code"] for c in call["data"]["cartons"]} == {"KYC1:DM0401", "KYC1:DM0402"}
-    assert body["status"] == "ok" and "demo replay" in body["answer"]
+    assert body["status"] == "ok" and "recorded video" in body["answer"]
 
 
 def test_every_provider_is_offered_the_tool():

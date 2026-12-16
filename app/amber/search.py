@@ -7,7 +7,7 @@ worth checking with the record behind each one.
 What the evidence can and cannot say:
 * a decoded carton code in a fresh frame proves the box is in that camera's view, not which shelf it is on;
 * a frame without the code never proves the box is absent;
-* a demo clip and the sightings it generates are labelled replay/sample, never live;
+* a recorded video and the sightings that come from it are labelled as recorded, never live;
 * a feed that is not running, not live, or older than MAX_FRAME_AGE_S is reported as unavailable, not as a
   missing box;
 * a gate count and a later camera sighting can disagree, and both are kept.
@@ -51,7 +51,7 @@ def _camera(cam_id: str | None) -> dict[str, Any] | None:
 
 def _is_sample(cam_id: str | None) -> bool:
     c = _camera(cam_id)
-    return bool(c and c.get("script"))
+    return bool(c and _source_kind(c) == "file")
 
 
 def _where(shelf_id: str | None, level: int | None) -> str:
@@ -64,7 +64,7 @@ def _source_label(s: Sighting | None) -> str:
     if s is None:
         return "no record"
     if s.source == "cctv":
-        return "demo replay" if _is_sample(s.camera_id) else "camera record"
+        return "recorded video" if _is_sample(s.camera_id) else "camera record"
     if s.source in ("phone", "glasses"):
         return "phone scan"
     if s.source == "map":
@@ -156,9 +156,7 @@ def _frame_of(worker: Any) -> Any:
 
 
 def _source_kind(cfg: dict[str, Any]) -> str:
-    """webcam | stream | unverified_stream | file | script. A URL alone does not prove a live feed."""
-    if cfg.get("script"):
-        return "script"
+    """webcam | stream | unverified_stream | file. A URL alone does not prove a live feed."""
     src = str(cfg.get("source", ""))
     if src.isdigit():
         return "webcam"
@@ -174,8 +172,6 @@ def _live_check(cam_id: str, codes_wanted: list[str], max_age_s: float) -> dict[
     cfg = MANAGER.configs.get(cam_id) or _camera(cam_id) or {}
     kind = _source_kind(cfg)
     out: dict[str, Any] = {"camera_id": cam_id, "camera": cfg.get("name") or cam_id, "source_kind": kind}
-    if kind == "script":
-        return {**out, "result": "sample_only", "reason": "demo clip, not a live feed"}
     if kind == "unverified_stream":
         return {**out, "result": "unverified_source",
                 "reason": "a stream URL alone does not prove a live feed; mark it live to allow a check"}
@@ -296,7 +292,7 @@ def _camera_step(checks: list[dict[str, Any]], rows: list[dict[str, Any]]) -> st
     if any((r.get("live") or {}).get("result") == "not_visible" for r in rows):
         return "Cameras: the live frame does not show it; that does not prove it is gone."
     results = {c["result"] for c in checks}
-    if results & {"sample_only", "replay_only"}:
+    if "replay_only" in results:
         return "Cameras: that camera plays recorded footage, so no live check."
     if results & {"stale", "unavailable", "decoder_error", "skipped", "unverified_source"}:
         return "Cameras: a live camera could not be checked just now, so nothing is confirmed this minute."

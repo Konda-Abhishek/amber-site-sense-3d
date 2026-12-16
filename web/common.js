@@ -193,13 +193,13 @@ function amberCard(e, h = {}) {
   }));
   return card;
 }
-// Small frame-by-frame clip player (reads /clip.jpg only; never fires events). Used on the phone.
+// Small frame-by-frame clip player (reads /clip.jpg only). Used on the phone.
 function miniClip(box, clip) {
   box.innerHTML = `<div class="mini-clip"><img alt="Camera clip"><div class="row small"><button class="mc-toggle">❚❚</button><span class="muted">${esc(clip.camera_name || "")}</span><span class="mono mc-t"></span></div></div>`;
   const img = box.querySelector("img"); let t = Math.max(0, clip.offset_s - 4); const end = clip.end_s ?? clip.offset_s + 8; let playing = true;
   const step = () => {
     if (!playing || !img.isConnected) return;
-    const q = new URLSearchParams({ t: t.toFixed(2) }); if (clip.at) { q.set("at", clip.at); q.set("at_t", String(clip.offset_s)); }
+    const q = new URLSearchParams({ t: t.toFixed(2) });
     img.onload = () => { box.querySelector(".mc-t").textContent = `${t.toFixed(1)} s`; t += 0.15; if (t > end) { playing = false; box.querySelector(".mc-toggle").textContent = "▶"; return; } setTimeout(step, 90); };
     img.onerror = () => { playing = false; };
     img.src = `/api/cameras/${encodeURIComponent(clip.camera_id)}/clip.jpg?${q}`;
