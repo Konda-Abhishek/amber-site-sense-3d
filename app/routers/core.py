@@ -66,6 +66,49 @@ def place_check(body: PlaceIn) -> dict:
     return _dump(e)
 
 
+# ---- photo / video upload (phone) -------------------------------------------------------------------------
+@router.get("/check/places")
+def check_places() -> dict:
+    from app.services import photocheck
+
+    return {"places": photocheck.places()}
+
+
+@router.post("/check/read")
+def check_read(file: UploadFile = File(...)) -> dict:
+    """What an uploaded photo or video shows: box / equipment codes or names, and shelf or room markers. Saves nothing."""
+    from app.services import photocheck
+
+    try:
+        return photocheck.read(file.file.read(photocheck.MAX_VIDEO + 1), file.filename or "", file.content_type or "")
+    except photocheck.BadFile as e:
+        raise HTTPException(422, str(e)) from e
+
+
+class CheckIn(BaseModel):
+    read_id: str = ""                  # from /check/read
+    item: str                          # one of its items, or a code the person typed
+    place: str | None = None           # shelf or room id
+    marker_id: int | None = None       # marker the phone (or an earlier upload) read at that place
+    label: bool = False                # the place came from a shelf QR label
+    actor: str = "RCV-01"
+    place_confirmed: bool = False      # the person chose between a marker in the photo and their own pick
+    taken_at: str | None = None
+    save: bool = False                 # False only answers; True records the place
+
+
+@router.post("/check/result")
+def check_result(body: CheckIn) -> dict:
+    """Accepted, not accepted or needs checking, with both challans. With save=true the place is recorded."""
+    from app.services import photocheck, scanlocate
+
+    e = photocheck.result(body.read_id, body.item[:40], body.place, body.save, body.taken_at, body.place_confirmed,
+                          body.marker_id, body.label, body.actor)
+    if e.data.get("saved") and e.data["kind"] == "box":
+        scanlocate.announce(f"KYC1:{e.data['code']}", body.actor, "placed")
+    return _dump(e)
+
+
 @router.get("/challans/{item_id}")
 def challan_proof(item_id: str) -> dict:
     """Where an item is, with its box challan and delivery challan as proof."""

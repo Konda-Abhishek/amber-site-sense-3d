@@ -621,3 +621,11 @@ button.link.map-unseen { border: 0; background: none; padding: 0; color: inherit
 .wa-do { margin-top: 8px; font-weight: 600; } .wa-steps { margin: 8px 0 0; padding-left: 20px; }
 #wa-jsonbox pre { max-height: 50vh; overflow: auto; background: var(--surface-low); border-radius: var(--r-md); padding: 12px; margin: 8px 0 0; font: 500 12px/18px var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 .mtop .theme-toggle.floating { position: static; flex: none; box-shadow: none; }
+
+/* phone: upload a photo or video */
+.wa-up { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; position: relative; cursor: pointer; } .wa-up:focus-within { outline: 2px solid var(--primary); outline-offset: 2px; }
+.sr-file { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+#wa-filenote { margin: 0; } #wa-filenote.wa-bad { color: var(--on-error-bg); background: var(--error-bg); border-radius: var(--r-md); padding: 10px 12px; font-size: 14px; }
+#wa-found { display: grid; gap: 8px; } #wa-found:empty { display: none; } #wa-found button { height: auto; min-height: 44px; white-space: normal; text-align: left; border-radius: var(--r-md); } #wa-found button.on { outline: 2px solid var(--primary); outline-offset: -2px; } #wa-found small { display: block; color: var(--muted); }
+#wa-proof .pf-says { display: none; } #wa-proof .pf-pic { height: 130px; }
+.wa-pre { max-height: 50vh; overflow: auto; background: var(--surface-low); border-radius: var(--r-md); padding: 12px; font: 500 12px/18px var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
