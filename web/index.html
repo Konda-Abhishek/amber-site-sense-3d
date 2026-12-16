@@ -198,9 +198,9 @@
               <div class="pair-body">
                 <img id="sh-qr" alt="QR code to open the phone streamer" width="168" height="168">
                 <div class="stack">
-                  <p class="muted small">Scan with the phone camera, or open this address on the same Wi-Fi:</p>
+                  <p class="muted small">Scan with the phone camera, or open this address on the same Wi-Fi. If the phone says "not secure", tap Advanced, then Proceed:</p>
                   <a id="sh-url" class="mono" href="/m#share" target="_blank" rel="noopener">…</a>
-                  <div class="chip warn hidden" id="sh-https">Phone cameras only work over HTTPS. Run <code>python scripts/make_cert.py</code>, then start uvicorn with <code>--ssl-keyfile certs/key.pem --ssl-certfile certs/cert.pem</code>.</div>
+                  <div class="chip warn hidden" id="sh-https">The secure address is not running, so the phone's live camera will be blocked. Open this tab again in a moment; if this stays, the terminal says why (port 8443 may be in use).</div>
                 </div>
               </div>
             </div>
@@ -214,8 +214,7 @@
           </div>
           <div class="section-head" style="margin-top:24px"><h2>Live phone streams</h2><span class="pill" id="sh-count">0 connected</span></div>
           <div id="sh-empty" class="card muted">
-            <b>No phones connected.</b> On the phone: join the same Wi-Fi as this computer, scan the QR code above, accept the one-time certificate warning, choose a scan mode and tap <i>Start sharing</i>.
-            Camera access over Wi-Fi needs HTTPS, so create a certificate first with <code>python scripts/make_cert.py</code>.
+            <b>No phones connected.</b> On the phone: join the same Wi-Fi as this computer, scan the QR code above, accept the one-time certificate warning, choose a scan mode and tap <i>Open camera</i>.
           </div>
           <div id="sh-grid" class="grid-tiles"></div>
         </section>
@@ -267,7 +266,7 @@
 <script src="/web/common.js?v=11"></script>
 <script src="/web/proof.js?v=1"></script>
 <script src="/web/map.js?v=10"></script>
-<script src="/web/app.js?v=15"></script>
+<script src="/web/app.js?v=16"></script>
 <script type="module" src="/web/bim.js?v=16"></script>
 </body>
 </html>

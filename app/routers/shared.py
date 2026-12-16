@@ -6,7 +6,6 @@ import io
 import json
 import logging
 import re
-import socket
 import threading
 from urllib.parse import urlparse
 
@@ -14,6 +13,7 @@ from fastapi import APIRouter, File, Form, HTTPException, Query, Request, Upload
 from fastapi.responses import RedirectResponse, Response
 from pydantic import BaseModel
 
+from app import https_server
 from app.services import scanlocate
 from app.vision import annotate
 from app.vision.shared import KINDS, KIND_LABELS, MAX_FRAME_BYTES, MAX_SNAP_BYTES, SHARED
@@ -146,14 +146,12 @@ def recent_scans() -> dict:
 
 @api.get("/pair")
 def pair(request: Request) -> dict:
-    """URL a phone on the same Wi-Fi should open. localhost is swapped for this machine's LAN address."""
+    """URL a phone on the same Wi-Fi should open: the secure address when it is running. localhost is swapped for this machine's LAN address."""
     host = request.url.hostname or "localhost"
     if host in ("localhost", "127.0.0.1", "::1"):
-        host = _lan_ip() or host
-    port = request.url.port
-    scheme = request.url.scheme
-    netloc = f"{host}:{port}" if port else host
-    return {"url": f"{scheme}://{netloc}/m#share", "https": scheme == "https", "host": host}
+        host = https_server.lan_ip() or host
+    base, secure = https_server.url_for(request.url.scheme, host, request.url.port)
+    return {"url": f"{base}/m#share", "https": secure, "host": host}
 
 
 @api.get("/qr.png")
@@ -206,12 +204,3 @@ def frame(session_id: str) -> Response:
         raise HTTPException(404, "no such shared session")
     jpg = s.latest_jpeg or cv2.imencode(".jpg", annotate.no_signal(name=s.name))[1].tobytes()
     return Response(jpg, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
-
-
-def _lan_ip() -> str | None:
-    try:
-        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sk:
-            sk.connect(("10.255.255.255", 1))  # no packet is sent; picks the outbound interface
-            return sk.getsockname()[0]
-    except OSError:
-        return None

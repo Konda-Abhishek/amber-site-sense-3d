@@ -40,7 +40,7 @@ function shStopCamera() {
 async function shOpenCamera() {
   shRender(null); $("#sh-shot").removeAttribute("src");
   if (!window.isSecureContext || !navigator.mediaDevices) {
-    shUi("idle"); shSetStat("Live camera needs HTTPS. Use the photo picker below instead."); return;
+    shUi("idle"); shSetStat("Live camera needs the secure address: scan the QR code on the dashboard. Or use the photo picker below."); return;
   }
   try {
     SHARE.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false });

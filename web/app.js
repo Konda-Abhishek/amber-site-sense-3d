@@ -639,7 +639,7 @@ setInterval(() => { if (current === "live" || current === "gates") refresh(); el
 let sharedPair = null;
 const sharedFrames = new Map(); // session id -> stop flag holder
 async function sharedPairInfo() {
-  if (sharedPair) return;
+  if (sharedPair?.https) return; // not secure yet: ask again, the secure address opens a moment after the app
   try {
     sharedPair = await api("/api/shared/pair");
     $("#sh-url").textContent = sharedPair.url; $("#sh-url").href = sharedPair.url;

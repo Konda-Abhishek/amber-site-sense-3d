@@ -1,7 +1,7 @@
 """FastAPI app: dashboard /, supervisor app /s, phone /m, REST /api, MCP (streamable HTTP) /mcp.
 
 Run: uvicorn app.main:app --host 0.0.0.0 --port 8000
-     (phone camera needs HTTPS: add --ssl-keyfile certs/key.pem --ssl-certfile certs/cert.pem)
+     (phones use https://<this computer>:8443, which the app opens by itself: app/https_server.py)
 """
 from __future__ import annotations
 
@@ -10,10 +10,11 @@ import logging
 import os
 from typing import AsyncIterator
 
-from fastapi import FastAPI
-from fastapi.responses import FileResponse
+from fastapi import FastAPI, Request
+from fastapi.responses import FileResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
+from app import https_server
 from app.jobs import JobLoop
 from app.mcp_auth import MCPAuth
 from app.mcp_server import mcp
@@ -43,7 +44,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     jobs.start()
     if os.getenv("AMBER_START_CAMERAS", "1") == "1":
         MANAGER.start(autoplay=os.getenv("AMBER_AUTOPLAY", "0") == "1")
-    async with mcp.session_manager.run():
+    async with mcp.session_manager.run(), https_server.running(app):
         log.info("ready: dashboard /  supervisor /s  phone /m  MCP /mcp/")
         yield
     jobs.stop.set()
@@ -84,5 +85,10 @@ def voice_recorder() -> FileResponse:
 
 
 @app.get("/m", include_in_schema=False)
-def mobile_app() -> FileResponse:
+def mobile_app(request: Request, plain: bool = False) -> Response:
+    """Phones on the plain address go to the secure one, where the browser allows the camera (/m?plain=1 stays here)."""
+    here = request.client.host if request.client else ""
+    if request.url.scheme == "http" and https_server.port and not plain and here not in ("127.0.0.1", "::1"):
+        base, _ = https_server.url_for("http", request.url.hostname or "", request.url.port)
+        return RedirectResponse(f"{base}/m", headers={"Cache-Control": "no-store"})
     return FileResponse(ROOT / "web" / "m.html")

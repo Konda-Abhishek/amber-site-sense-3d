@@ -10,7 +10,7 @@ let lastCode = "", lastAt = 0;
 const who = () => $("#who").value;
 { const t = $(".theme-toggle.floating"); if (t) $(".mtop").appendChild(t); } // in the header, so it never covers a button
 
-if (!window.isSecureContext) $("#secure-note").textContent = "Camera needs HTTPS (start uvicorn with --ssl-keyfile/--ssl-certfile) or localhost.";
+if (!window.isSecureContext) $("#secure-note").textContent = "The live camera needs the secure address: scan the QR code in Shared Perception on the dashboard.";
 try { if ("BarcodeDetector" in window) detector = new BarcodeDetector({ formats: ["qr_code"] }); } catch (e) { detector = null; }
 $("#decoder").textContent = detector ? "decoder: BarcodeDetector (on device)" : (window.jsQR ? "decoder: jsQR (on device)" : "no decoder");
 

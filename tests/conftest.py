@@ -16,6 +16,7 @@ sys.path.insert(0, str(ROOT))
 def site(tmp_path, monkeypatch):
     monkeypatch.setenv("AMBER_DB", str(tmp_path / "t.db"))
     monkeypatch.setenv("AMBER_MOCK_DIR", str(tmp_path / "mock"))
+    monkeypatch.setenv("AMBER_HTTPS_PORT", "0")  # only test_https_server.py opens it
     monkeypatch.delenv("AMBER_DISABLE_CAMERAS", raising=False)
     from app import clock, db
     from app.seed import seed

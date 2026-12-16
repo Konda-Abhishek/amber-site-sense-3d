@@ -47,7 +47,7 @@ Amber is **MCP-compatible with Amber AI** and any standard MCP host, exposing **
 - **Zero-key local mode (default):** Runs deterministic offline rules and local RapidOCR with no external API key required.
 - **Compatible LLM API key (optional):** Copy `.env.example` to `.env` and configure your compatible LLM provider API key and `AMBER_PROVIDER` to enable natural-language tool orchestration. Facts and sources always come strictly from tool envelopes—never from model guesses.
 - **Persistence & Autoplay:** Set `AMBER_KEEP_DB=1` to keep the SQLite database across restarts, or `AMBER_AUTOPLAY=1` to start camera feeds on boot.
-- **Phone HTTPS over Wi-Fi:** Run `.\.venv\Scripts\python scripts\make_cert.py` and start `uvicorn` with `--port 8443 --ssl-keyfile certs/key.pem --ssl-certfile certs/cert.pem`.
+- **Phone camera over Wi-Fi:** Nothing to set up. Phone browsers allow the live camera only on HTTPS, so the app also opens `https://<laptop-ip>:8443` by itself with its own certificate. Scan the QR in **Shared Perception** with a phone on the same Wi-Fi, tap *Advanced → Proceed* the first time, then *Allow*. `AMBER_HTTPS_PORT` changes the port (`0` = off).
 
 ---
 
