@@ -625,16 +625,18 @@ $("#top-alerts").onclick = () => show("alerts");
 $$("#quick button").forEach((b) => (b.onclick = () => ask(b.textContent)));
 $("#top-find").onclick = () => show("map");
 
+const syncBim = () => { if (current === "bim") withBim((b) => b.refreshItems()); };
 listen("/api/stream", {
-  alert: (a) => { toast(a); refreshBadges(); if (["alerts", "gates", "cartons", "equipment", "goods", "map"].includes(current)) refresh(); if (["live", "deliveries"].includes(current)) dlRefresh(); },
-  alert_update: () => { refreshBadges(); if (["alerts", "gates", "cartons", "supervisors"].includes(current)) refresh(); },
+  sighting: syncBim,
+  alert: (a) => { syncBim(); toast(a); refreshBadges(); if (["alerts", "gates", "cartons", "equipment", "goods", "map"].includes(current)) refresh(); if (["live", "deliveries"].includes(current)) dlRefresh(); },
+  alert_update: () => { syncBim(); refreshBadges(); if (["alerts", "gates", "cartons", "supervisors"].includes(current)) refresh(); },
   shelf_light: (ev) => pulse(ev),
   phone_scan: (sc) => onPhoneScan(sc),
-  reset: () => { closeDrawer(); refresh(); },
+  reset: () => { closeDrawer(); if (current === "bim") syncBim(); else refresh(); },
 });
 placePanel();
 show(current);
-setInterval(() => { if (current === "live" || current === "gates") refresh(); }, 3000);
+setInterval(() => { if (current === "live" || current === "gates") refresh(); else if (!document.hidden) syncBim(); }, 3000);
 
 // ---- Shared Perception: phones streaming in over the LAN (separate from the CAM-* tiles) ----
 let sharedPair = null;
@@ -706,23 +708,23 @@ function renderScans() {
     const cls = s.kind === "unknown" ? "needs_human" : s.status === "crit" ? "unmatched" : "ok";
     const can3d = s.pin_id || s.kind === "place";
     return `<div class="result ${cls}" style="padding:10px 12px"><div class="row"><b>${esc(s.code)}</b><span class="muted small">${esc(s.actor)}${s.mode ? " · " + esc(s.mode) : ""} · ${esc(new Date(s.at * 1000).toLocaleTimeString())}</span>
-      <span style="flex:1"></span>${can3d ? `<button data-i="${i}" data-a="3d">🧊 3D</button><button data-i="${i}" data-a="map">🗺 Map</button>` : ""}</div>
+      <span style="flex:1"></span>${can3d ? `<button data-i="${i}" data-a="3d">🧊 3D</button>${s.has_map ? `<button data-i="${i}" data-a="map">🗺 Map</button>` : ""}` : ""}</div>
       <div class="small">${esc(s.answer)}</div></div>`;
   }).join("") || '<span class="muted small">No scans yet. Scan a box, shelf or equipment label on the phone.</span>';
   box.querySelectorAll("button[data-a]").forEach((b) => (b.onclick = () => showScan(phoneScans[+b.dataset.i], b.dataset.a)));
 }
 function showScan(s, how) {
   if (!s || s.kind === "unknown") return;
-  if (how === "map") { show("map"); siteMap.load(s.level ?? siteMap.level, s.pin_id ? { pins: [s.pin_id] } : {}); return; }
+  if (how === "map" && s.has_map) { show("map"); siteMap.load(s.level ?? siteMap.level, s.pin_id ? { pins: [s.pin_id] } : {}); return; }
   if (s.pin_id) open3d({ items: [s.pin_id] });
-  else if (s.kind === "place") { if (window.bim3d && s.on_plan !== false) window.bim3d.from = s.place; open3d({ level: s.level }); }
+  else if (s.kind === "place") { if (window.bim3d && s.has_map) window.bim3d.from = s.place; open3d({ level: s.level }); } // the 2D plan covers few levels: 3D is the fallback
 }
 function onPhoneScan(s) {
   phoneScans.unshift(s); phoneScans.length = Math.min(phoneScans.length, 20);
   renderScans();
   toast({ severity: s.kind === "unknown" ? "warning" : "info", display: { headline: `${s.actor} scanned ${s.code}`, line: s.answer } });
   if (followScans() && s.kind !== "unknown" && !["receive", "damage", "equip"].includes(s.mode)) {
-    if (s.pin_id) siteMap.load(s.level ?? siteMap.level, { pins: [s.pin_id] }).catch(() => {}); // map is ready when you switch to it
+    if (s.pin_id && s.has_map) siteMap.load(s.level ?? siteMap.level, { pins: [s.pin_id] }).catch(() => {}); // map is ready when you switch to it
     showScan(s, "3d");
   }
 }

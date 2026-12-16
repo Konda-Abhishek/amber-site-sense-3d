@@ -8,7 +8,7 @@ from typing import Any
 
 from fastapi import APIRouter, File, Form, Header, HTTPException, Request, UploadFile
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sse_starlette.sse import EventSourceResponse
 from sqlmodel import select
 
@@ -278,7 +278,23 @@ async def cam_mjpeg(cam_id: str, request: Request) -> StreamingResponse:
 
 
 # ---- Amber --------------------------------------------------------------------------------------------------------
+class SharedScan(BaseModel):
+    """The latest Shared Perception photo result, sent by the phone so Amber knows what "this" is."""
+    kind: str | None = None
+    level: int | None = None
+    gate: str | None = None
+    item_code: str | None = None
+    detected_place: str | None = None
+    expected_place: str | None = None
+    status: str | None = None
+    answer: str | None = None
+    human_action: str | None = None
+    needs_human: bool | None = None
+    camera_id: str | None = None
+
+
 class Screen(BaseModel):
+    shared_scan: SharedScan | None = None
     tab: str | None = None
     selected_alert_id: int | None = None
     selected_camera: str | None = None
@@ -369,6 +385,9 @@ def demo_reset() -> dict:
     MANAGER.stop()
     r = seed()
     from app import display
+    from app.vision import live_positions
+
+    live_positions.clear()
 
     display.forget()
     MANAGER.workers.clear()

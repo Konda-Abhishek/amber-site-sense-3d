@@ -23,6 +23,9 @@ def site(tmp_path, monkeypatch):
     db.use_db(tmp_path / "t.db")
     clock.freeze(datetime(2026, 12, 3, 14, 0, 0))
     seed()
+    from app.vision import live_positions
+
+    live_positions.clear()
     yield tmp_path
     clock.unfreeze()
 

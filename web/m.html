@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=Plus+Jakarta+Sans:wght@600;700&family=Red+Hat+Mono:wght@500;600&display=swap">
-<link rel="stylesheet" href="/web/styles.css?v=11">
+<link rel="stylesheet" href="/web/styles.css?v=12">
 </head>
 <body class="mobile">
 <header class="mtop">
@@ -108,9 +108,33 @@
       <label style="flex:1" id="sh-gate-wrap" class="hidden">Gate <select id="sh-gate"><option>GATE-1</option><option>GATE-2</option></select></label>
     </div>
     <label>Device name <input id="sh-name" maxlength="40" placeholder="e.g. Receiver phone"></label>
-    <video id="sh-video" playsinline muted></video>
-    <div class="row"><button class="primary" id="sh-toggle">Start sharing</button><span class="muted small" id="sh-stat">idle</span></div>
+    <video id="sh-video" playsinline muted class="hidden"></video>
+    <img id="sh-shot" class="preview hidden" alt="Scanned photo with detections">
+    <div class="row" id="sh-bar">
+      <button class="primary" id="sh-toggle">📷 Open camera</button>
+      <button class="primary hidden" id="sh-snap">📸 Take Photo &amp; Scan</button>
+      <button class="hidden" id="sh-retake">🔄 Take New Photo</button>
+      <button class="hidden" id="sh-confirm">✔ Save / Confirm</button>
+    </div>
+    <label class="small muted">No live camera? <input type="file" id="sh-file" accept="image/*" capture="environment"></label>
+    <div class="muted small" id="sh-stat" aria-live="polite">The camera is off. Open it to take one photo.</div>
     <div id="sh-hud" class="stack" aria-live="polite"></div>
+    <section class="card stack" id="sh-amber" aria-label="Ask Amber about this scan">
+      <div class="row" style="justify-content:space-between"><b>Ask Amber</b>
+        <label class="small muted"><input type="checkbox" id="sh-tts"> read answers aloud</label></div>
+      <div class="muted small" id="sh-amber-ctx">Take a photo and Amber will know what you scanned.</div>
+      <div class="row" id="sh-chips" style="flex-wrap:wrap;gap:6px">
+        <button class="chip-btn" data-q="Is this in the right place?">Is this in the right place?</button>
+        <button class="chip-btn" data-q="Where does this go?">Where does this go?</button>
+        <button class="chip-btn" data-q="What should I do next?">What should I do next?</button>
+        <button class="chip-btn" data-q="Notify the supervisor">Notify the supervisor</button>
+        <button class="chip-btn" data-q="Blink its shelf">Blink its shelf</button>
+        <button class="chip-btn" data-q="Report damage on this: damaged, seen in scan photo">Report damage on this</button>
+      </div>
+      <div class="chat" id="sh-chat" style="max-height:45vh;overflow:auto"></div>
+      <div class="row"><input id="sh-ask-in" placeholder="or type: is this right?"><button id="sh-ask-go">Ask</button></div>
+      <button class="talk" id="sh-talk">Hold to talk</button>
+    </section>
   </section>
 </main>
 <script type="importmap">{"imports": {"three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
@@ -122,9 +146,9 @@
 <script src="/web/common.js?v=10"></script>
 <script src="/web/proof.js?v=1"></script>
 <script src="/web/map.js?v=10"></script>
-<script src="/web/m.js?v=7"></script>
+<script src="/web/m.js?v=9"></script>
 <script src="/web/whereami.js?v=1"></script>
-<script src="/web/share.js?v=6"></script>
-<script type="module" src="/web/bim.js?v=10"></script>
+<script src="/web/share.js?v=9"></script>
+<script type="module" src="/web/bim.js?v=11"></script>
 </body>
 </html>

@@ -466,6 +466,8 @@ table.kv td { padding: 4px 0; border-top: 0; font-size: 12px; word-break: break-
   --error: #BA1A1A; --error-bg: #FFDAD6; --on-error-bg: #93000A; color: var(--text); color-scheme: light; }
 .bim-bar { margin-bottom: 12px; gap: 10px; }
 .bim-bar .bim-q { flex: 1; min-width: 180px; border-radius: var(--r-full); padding: 8px 14px; border-color: #bbe5c8; }
+.bim-sync { display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border-radius: var(--r-full); background: #dcfce7; color: #14532d; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.bim-sync.off { background: #eef0ee; color: #6b7280; }
 .bim-levels button.on { background: var(--bim-green) !important; color: #fff !important; }
 .bim-body { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 250px; gap: 12px; }
 .bim-view { position: relative; height: calc(100vh - 210px); min-height: 420px; border-radius: var(--r-xl); overflow: hidden;
@@ -557,7 +559,10 @@ table.kv td { padding: 4px 0; border-top: 0; font-size: 12px; word-break: break-
 .grid-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; }
 .sh-feed { margin-top: 10px; display: grid; gap: 6px; font-size: 12px; line-height: 17px; }
 .sh-res { display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; }
-#sh-video { max-height: 36vh; object-fit: cover; }
+#sh-video { max-height: 50vh; object-fit: cover; }
+#sh-shot { width: 100%; max-height: 60vh; object-fit: contain; }
+#sh-bar button { flex: 1; min-height: 48px; font-size: 16px; }
+#sh-snap { min-height: 56px; }
 .mobile #sh-hud .result { font-size: 14px; }
 
 /* 3D view on the phone: one column, shorter canvas, cards sit over the top of the canvas */
@@ -621,3 +626,6 @@ button.link.map-unseen { border: 0; background: none; padding: 0; color: inherit
 .wa-do { margin-top: 8px; font-weight: 600; } .wa-steps { margin: 8px 0 0; padding-left: 20px; }
 #wa-jsonbox pre { max-height: 50vh; overflow: auto; background: var(--surface-low); border-radius: var(--r-md); padding: 12px; margin: 8px 0 0; font: 500 12px/18px var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 .mtop .theme-toggle.floating { position: static; flex: none; box-shadow: none; }
+.chip-btn { font-size: 14px; padding: 8px 12px; border-radius: 999px; min-height: 38px; }
+#sh-chips .chip-btn:disabled { opacity: .5; }
+#sh-chat .bubble.sys { font-size: 13px; color: var(--muted); background: transparent; text-align: center; }

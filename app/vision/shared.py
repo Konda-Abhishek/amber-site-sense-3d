@@ -5,6 +5,7 @@ MANAGER.workers or the CAM-* entries in config/cameras.yaml. Same privacy rules 
 (no person class, capped crops, source-backed envelopes, writes under the DB write lock)."""
 from __future__ import annotations
 
+import base64
 import logging
 import threading
 import time
@@ -28,6 +29,8 @@ KIND_LABELS = {"pov": "General / Receiving", "gate": "Gate / Plate", "hoist": "H
 MAX_SESSIONS = 8
 MAX_FRAME_BYTES = 2_000_000
 MAX_WIDTH = 960
+SNAP_WIDTH = 1600  # a single photo can afford more pixels than a 5 fps stream
+MAX_SNAP_BYTES = 12_000_000
 MAX_LEVEL = 4
 RESULT_HISTORY = 12
 
@@ -193,6 +196,121 @@ class SharedPerceptionManager:
         for it in items:
             s.last_results.appendleft({**it, "at": round(time.time(), 1)})
         return items
+
+    # ---- single photo (no session stays open) ---------------------------------------------------------
+    def snap(self, data: bytes, kind: str = "pov", level: int | None = 0, gate_id: str | None = None,
+             name: str | None = None, actor: str | None = None) -> dict[str, Any]:
+        """Scan ONE captured photo: a throw-away session runs the same pipeline (QR + ArUco + ANPR + room/equipment
+        check by kind), is flushed so a single sighting is finalised, then dropped. Blocking: call from a thread.
+        Raises ValueError when the bytes are not a decodable image."""
+        frame = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR) if data else None
+        if frame is None:
+            raise ValueError("That file is not a readable photo.")
+        h, w = frame.shape[:2]
+        if w > SNAP_WIDTH:
+            frame = cv2.resize(frame, (SNAP_WIDTH, int(h * SNAP_WIDTH / w)), interpolation=cv2.INTER_AREA)
+            h, w = frame.shape[:2]
+        s = self.register(kind if kind in KINDS else "pov", level, gate_id, name or "Phone photo", w, h)
+        try:
+            with s.lock:
+                s.pipeline.cam["_w"], s.pipeline.cam["_h"] = w, h
+                try:
+                    vis, events = s.pipeline.process(frame, 0.0)
+                    if s.kind == "hoist":  # a photo has no motion: showing a box at a hoist/floor = it is here now
+                        for ct in s.pipeline.code_tracks.values():
+                            ct.direction = ct.direction or "in"
+                    events += s.pipeline.flush(0.5)  # one frame can't confirm a track: finalise it now
+                except Exception:  # noqa: BLE001
+                    log.exception("[%s] snap pipeline error", s.camera_id)
+                    vis, events = frame, []
+            racks, rack_events = ([], []) if s.kind == "gate" else self._rack_check(s, frame, vis, events)
+            events += rack_events
+            ok, buf = cv2.imencode(".jpg", vis, [cv2.IMWRITE_JPEG_QUALITY, 80])
+            items = []
+            for ev in events:
+                it = summarize(ev)
+                d = ((ev.get("envelope") or {}).get("data")) or {}
+                if str(d.get("rule", "")).startswith("wrong_") and not it["needs_human"]:  # misplaced: a person must move it
+                    dest = f"Level {d.get('dest_level')}" + (f", shelf {d['dest_shelf']}" if d.get("dest_shelf") else "")
+                    it.update(needs_human=True, human_action=f"Move it to {dest}.")
+                items.append(it)
+            meta =self._snap_meta(s, events, actor)
+            if not items:
+                items = [{"kind": "no_read", "code": None, "status": "unmatched", "confidence": None, "sources": [],
+                          "answer": "No site label, gate pass or plate was readable in this photo.",
+                          "needs_human": True,
+                          "human_action": "Retake the photo closer and steady, with the whole label in view and good light."}]
+            if racks and not meta.get("item_code"):
+                meta["item_code"] = racks[0]["code"]
+            if any(r["known"] for r in racks):
+                meta["detected_place"] = f"Rack {next(r for r in racks if r['known'])['code']}"
+            return {"ok": True, "session_kind": s.kind, "level": s.level, "gate": s.gate_id, "camera_id": s.camera_id,
+                    "items": items, "racks": racks, **meta,
+                    "image": ("data:image/jpeg;base64," + base64.b64encode(buf.tobytes()).decode()) if ok else None,
+                    "needs_human": any(i["needs_human"] for i in items)}
+        finally:
+            self.remove(s.id)
+
+    @staticmethod
+    def _rack_check(s: SharedSession, frame: np.ndarray, vis: np.ndarray,
+                    events: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+        """OCR the rack number in the photo; if a box label is in view too, compare the rack with the box's shelf.
+        A person photographing box + rack sign is confirming where it sits, so the shelf rules run (source 'map')."""
+        from app.rules import cartons as carton_rules
+        from app.vision import annotate, rack
+
+        from app.vision import qr
+
+        for q in qr.decode(frame, qr.ANY_RE):  # outline every site label in view, whatever the mode
+            annotate.box(vis, q.bbox, annotate.GREEN if q.kind == "carton" else annotate.BLUE, q.text)
+        reads = rack.read(frame)
+        for r in reads:
+            annotate.box(vis, r.bbox, annotate.AMBER if r.known else annotate.GREY, f"rack {r.code}")
+        out = [{"code": r.code, "confidence": r.conf, "known": r.known} for r in reads]
+        known = [r for r in reads if r.known]
+        codes = [ev["code"] for ev in events if str(ev.get("code", "")).startswith("KYC1:")]
+        if known and not codes:  # aisle mode needs a detected box; a photo of a label alone has none: read the QR itself
+            from app.vision import qr
+
+            codes = [r.text for r in qr.decode(frame, qr.CARTON_RE)]
+        ev_out: list[dict[str, Any]] = []
+        if reads and not known:
+            ev_out.append({"kind": "rack_read", "code": None, "envelope": {
+                "status": "needs_human", "answer": f"Read “{reads[0].code}”, but that is not a rack on this site.",
+                "confidence": reads[0].conf, "sources": [], "needs_human": True,
+                "human_action": "Check the rack number on the sign and retake the photo."}})
+        if known and codes:
+            shelf = f"{known[0].code}"
+            for code in dict.fromkeys(codes):
+                e = carton_rules.handle(carton_rules.CartonObservation(
+                    code=code, camera_id=s.camera_id, source="map", shelf_id=shelf, resting=True,
+                    cam_kind=s.kind, level=int(shelf[1])))  # the box is physically on the rack's level
+                ev_out.append({"kind": "rack_check", "code": code, "envelope": e.model_dump()})
+        elif known:
+            ev_out.append({"kind": "rack_read", "code": None, "envelope": {
+                "status": "ok", "answer": f"Rack {known[0].code} read from the sign. Put a box label in the photo to check where it belongs.",
+                "confidence": known[0].conf, "sources": [{"type": "shelf", "id": known[0].code}],
+                "needs_human": False, "human_action": None}})
+        return out, ev_out
+
+    @staticmethod
+    def _snap_meta(s: SharedSession, events: list[dict[str, Any]], actor: str | None) -> dict[str, Any]:
+        from app.services import bim, scanlocate
+
+        code = next((ev["code"] for ev in events if ev.get("code")), None)
+        plate = next((p[0] for ev in events for p in (ev.get("plates") or [])[:1]), None)
+        detected = f"Level {s.level}" if s.kind != "gate" else (s.gate_id or "Gate")
+        expected = None
+        if code and scanlocate.CODE_RE.match(code.upper()):
+            info = scanlocate.announce(code, actor or s.name, f"snap:{s.kind}")  # dashboards see it live
+            it = next((x for x in bim.items() if x["id"] == info.get("pin_id")), None)
+            expected = (it or {}).get("should_be")
+            if info["kind"] == "place":
+                detected = info["place_name"]
+            elif info.get("seen") and info.get("place_name"):
+                detected = info["place_name"]
+            expected = expected or (info["place_name"] if info["kind"] == "place" else None)
+        return {"item_code": code or plate, "detected_place": detected, "expected_place": expected}
 
 
 SHARED = SharedPerceptionManager()
