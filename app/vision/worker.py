@@ -75,23 +75,12 @@ class CameraWorker(threading.Thread):
             return
         w, h = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)), int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
         src_fps = cap.get(cv2.CAP_PROP_FPS) or 15
-        if self.cam.get("script"):
-            # hard-coded demo clip: fixed events at fixed video times; reset touched entities so replays re-alert
-            from app.vision.scripted import ScriptedPipeline
-
-            self.pipeline = ScriptedPipeline(self.cam)
-            try:
-                self.pipeline.start()
-            except Exception:  # noqa: BLE001
-                log.exception("[%s] scenario reset failed", self.cam["id"])
-            period = 1.0 / min(src_fps, 25.0)  # smooth preview: every frame
-        else:
-            self.pipeline = CameraPipeline({**self.cam, "_w": w, "_h": h})
-            if self.cam.get("kind") == "gate":
-                self.status = "loading the plate reader"
-                anpr.warmup()  # before the clock starts, or the first truck is gone by the time it is ready
-                self.pipeline.models = ["wechat_qrcode", "aruco", *(anpr.models() or ["anpr-off"])]
-            period = 1.0 / float(S("fps_process", 5))
+        self.pipeline = CameraPipeline({**self.cam, "_w": w, "_h": h})
+        if self.cam.get("kind") == "gate":
+            self.status = "loading the plate reader"
+            anpr.warmup()  # before the clock starts, or the first truck is gone by the time it is ready
+            self.pipeline.models = ["wechat_qrcode", "aruco", *(anpr.models() or ["anpr-off"])]
+        period = 1.0 / float(S("fps_process", 5))
         t_start = time.monotonic()
         next_t = t_start
         self.status = "live"
@@ -170,7 +159,7 @@ class CameraManager:
 
     def available_sources(self) -> list[dict[str, Any]]:
         out: list[dict[str, Any]] = [
-            {"label": f"Webcam {i}", "source": str(i), "script": None, "kind": "webcam"}
+            {"label": f"Webcam {i}", "source": str(i), "kind": "webcam"}
             for i in range(3)
         ]
         vdir = ROOT / "videos"
@@ -180,12 +169,11 @@ class CameraManager:
                 out.append({
                     "label": mp4.name,
                     "source": rel,
-                    "script": None,  # a clip chosen here is always really read
                     "kind": "video",
                 })
         return out
 
-    def set_source(self, cam_id: str, source: str, script: str | None = None, autoplay: bool = True) -> dict[str, Any] | None:
+    def set_source(self, cam_id: str, source: str, autoplay: bool = True) -> dict[str, Any] | None:
         base = self.configs.get(cam_id) or next((dict(c) for c in cameras_cfg() if c["id"] == cam_id), None)
         if not base:
             return None
@@ -195,10 +183,6 @@ class CameraManager:
             old.play_ev.clear()
             old.join(timeout=2.5)
         cfg = {**base, "source": source}
-        if script:
-            cfg["script"] = script
-        else:
-            cfg.pop("script", None)
         self.configs[cam_id] = cfg
         w = CameraWorker(cfg, autoplay=autoplay)
         self.workers[cam_id] = w
@@ -225,8 +209,7 @@ class CameraManager:
         return {"id": cam["id"], "name": cam["name"], "kind": cam["kind"], "level": cam.get("level"),
                 "enabled": w is not None, "status": w.status if w else "disabled",
                 "fps": w.fps if w else 0, "latency_ms": round(w.latency_ms, 1) if w else None,
-                "position_s": round(w.position_s, 1) if w else None, "source": cam.get("source"),
-                "script": cam.get("script")}
+                "position_s": round(w.position_s, 1) if w else None, "source": cam.get("source")}
 
     def info(self) -> list[dict[str, Any]]:
         out = []

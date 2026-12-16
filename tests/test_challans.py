@@ -9,7 +9,7 @@ from app.db import session
 from app.main import app
 from app.models import Carton
 from app.services import challans
-from tests.test_scripted import play
+from tests.seen import saw
 
 
 def test_every_box_has_matching_challans(site):
@@ -35,7 +35,7 @@ def test_proof_says_if_the_box_is_where_the_challan_says(site):
     assert wrong["status"] == "crit" and wrong["where"] == "It is at Level 3, Shelf A5, but the challan says Level 4, Shelf D2."
     assert [c["name"] for c in wrong["checks"] if not c["ok"]] == ["Place"]
     assert unseen["status"] == "info" and "Level 2, Shelf B2" in unseen["where"]
-    play("CAM-HOIST-3")
+    saw("CAM-HOIST-3")
     assert challans.proof("BV2401")["status"] == "crit"
 
 

@@ -1,6 +1,5 @@
 # Point `source` at a video file, an RTSP URL, or a webcam index ("0").
-# Every camera runs the real vision pipeline on its picture. (`script: videos/<clip>.script.json` would replay fixed
-# events instead; only the tests do that, see DEMO_SCRIPTS in app/vision/scripted.py.)
+# Every camera runs the real vision pipeline on its picture: nothing is replayed from a list.
 # *_real.mp4 = the same footage with readable QR codes and shelf markers on the boxes and racks.
 # `aliases:` are the words people use for a camera ("cctv 2", "south gate"); Amber matches them fuzzily.
 # Missing files show "no signal" on the dashboard. `loop: true` replays files.

@@ -32,7 +32,8 @@ def run(cam_id, seconds=None, fps=5):
 
 def test_no_camera_is_scripted():
     cams = cameras_cfg()
-    assert len(cams) == 7 and not [c["id"] for c in cams if c.get("script")]
+    assert len(cams) == 7 and not [c["id"] for c in cams if "script" in c]
+    assert not list((ROOT / "videos").rglob("*.script.json")) and not (ROOT / "app" / "vision" / "scripted.py").exists()
     assert all((ROOT / c["source"]).exists() for c in cams)
 
 

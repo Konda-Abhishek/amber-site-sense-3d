@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from app.services import bim, sitemap
 from app.settings import cameras_cfg
-from tests.test_scripted import play
+from tests.seen import saw
 
 
 def test_model_is_irregular_and_stable(site):
@@ -42,7 +42,7 @@ def test_each_camera_covers_a_place(site):
 
 
 def test_items_and_route_to_a_box(site):
-    play("CAM-AISLE-2")
+    saw("CAM-AISLE-2")
     its = {i["id"]: i for i in bim.items()}
     bf = its["BF1201"]
     assert bf["pos"] and bf["accuracy"] == "exact" and bf["place"] == "L2-B1"

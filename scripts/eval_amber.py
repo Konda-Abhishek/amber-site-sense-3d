@@ -4,8 +4,8 @@
     python scripts/eval_amber.py --provider offline
     python scripts/eval_amber.py --delay 4       # pause between questions (free-tier rate limits)
 
-Runs against a fresh copy of the sample project (output/eval_amber.db) with every demo clip played once, so the
-same facts exist on every run. Reports:
+Runs against a fresh copy of the sample project (output/eval_amber.db) after every camera has read its
+own video once, with no fixed answers. Reports:
   * tool-choice accuracy: a question counts when Amber called at least one of its expected tools (target >= 85%);
   * fact rate: share of expected facts (lower-case words) present in the reply or its choice buttons;
   * latency (p50 / p95 / mean, whole chat turn) and cost (tokens x $0.30 in / $2.50 out per 1M for Gemini Flash);
@@ -33,31 +33,45 @@ def load_questions() -> list[dict]:
 
 
 def setup_site(db_path: Path) -> None:
-    """Fresh sample project with every scripted clip played once (deterministic facts)."""
-    import numpy as np
+    """Fresh sample project after each camera has really read its own video once, and the receiver has counted."""
+    import cv2
 
     os.environ["AMBER_DB"] = str(db_path)
     os.environ["AMBER_MOCK_DIR"] = str(db_path.parent / "eval_amber_mock")
     from app import db, display
     from app.seed import seed
-    from app.vision.scripted import ScriptedPipeline, demo_cameras, load
+    from app.services import deliveries
+    from app.settings import ROOT as APP, cameras_cfg
+    from app.vision import anpr
+    from app.vision.pipeline import CameraPipeline
 
     if db_path.exists():
         db_path.unlink()
     db.use_db(db_path)
     seed()
     display.forget()
-    frame = np.zeros((720, 1280, 3), np.uint8)
-    for cam in demo_cameras():
-        if not cam.get("script"):
-            continue
-        p = ScriptedPipeline(cam, load(cam["script"]))
-        p.start()
-        end = max([e["t"] for e in p.events] + [0]) + 1
-        t = 0.0
-        while t <= end:
-            p.process(frame, t)
-            t += 0.2
+    if not anpr.warmup():
+        print("No plate reader installed: trucks are known by their gate pass only.")
+    for cam in cameras_cfg():
+        cap = cv2.VideoCapture(str(APP / cam["source"]))
+        if not cap.isOpened():
+            raise SystemExit(f"Cannot open {cam['source']}")
+        fps = cap.get(cv2.CAP_PROP_FPS) or 24
+        p = CameraPipeline({**cam, "_w": int(cap.get(3)), "_h": int(cap.get(4))})
+        step, i, seen = max(1, round(fps / 5)), 0, {}
+        while True:
+            ok, frame = cap.read()
+            if not ok:
+                break
+            if i % step == 0:
+                for e in p.process(frame, i / fps)[1]:
+                    if e.get("code"):
+                        seen.setdefault(e["code"], e["t"])
+            i += 1
+        p.flush(i / fps)
+        cap.release()
+        if cam["kind"] == "pov":  # what the receiver's phone sends: the boxes it read in this video
+            deliveries.pod_from_codes("DEL-2211", [{"code": c, "offset_s": s} for c, s in seen.items()])
 
 
 def _alert_id(kind: str) -> int | None:

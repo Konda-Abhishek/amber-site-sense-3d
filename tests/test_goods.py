@@ -4,7 +4,7 @@ from __future__ import annotations
 from fastapi.testclient import TestClient
 
 from app.services import goods
-from tests.test_scripted import play
+from tests.seen import saw
 
 
 def test_counts_cover_every_item_once(site):
@@ -18,7 +18,7 @@ def test_counts_cover_every_item_once(site):
 
 def test_statuses_follow_the_cameras(site):
     for cam in ("CAM-GATE-1", "CAM-HOIST-3", "CAM-AISLE-2", "CAM-POV", "CAM-ROOM-L3PR"):
-        play(cam)
+        saw(cam)
     d = goods.overview()
     r = {x["id"]: x for x in d["goods"]}
     assert r["DM0401"]["status_word"] == "Wrong shelf" and r["DM0401"]["next_step"] == "Move it to Level 2, Shelf B2."

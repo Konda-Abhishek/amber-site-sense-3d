@@ -237,7 +237,7 @@ def play_clip(camera: str | None = None, time: str | None = None, offset_s: floa
 
 
 def camera_control(camera: str, action: str) -> Envelope:
-    """Play, pause or replay one camera tile (or 'all'). Replay restarts the demo clip and fires its events again."""
+    """Play, pause or replay one camera tile (or 'all'). Replay reads the camera's video again from the start."""
     t0 = time.perf_counter()
     act = (action or "").lower().strip()
     if act not in ("play", "pause", "replay"):

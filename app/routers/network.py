@@ -183,7 +183,7 @@ def cam_set_source(cam_id: str, body: dict) -> dict:
     src = str(body.get("source") or "").strip()
     if not src:
         raise HTTPException(400, "source is required")
-    cam = MANAGER.set_source(cam_id, src, script=body.get("script"), autoplay=bool(body.get("autoplay", True)))
+    cam = MANAGER.set_source(cam_id, src, autoplay=bool(body.get("autoplay", True)))
     if not cam:
         raise HTTPException(404, f"unknown camera: {cam_id}")
     return {"ok": True, "camera": cam}
@@ -231,24 +231,19 @@ def cam_clip(cam_id: str, offset_s: float, before_s: float = 4, after_s: float =
 
 
 @router.get("/cameras/{cam_id}/clip.jpg")
-def cam_clip_frame(cam_id: str, t: float, at: str | None = None, at_t: float | None = None, hl: str | None = None):  # type: ignore[no-untyped-def]
-    """One frame of the camera's recording at video time t, with the overlay the tile showed then.
+def cam_clip_frame(cam_id: str, t: float, hl: str | None = None):  # type: ignore[no-untyped-def]
+    """One frame of the camera's recording at video time t, read-only: it never talks to the camera worker.
 
-    Read-only by design: it never talks to the camera worker, so it cannot re-fire scripted events or reset a
-    scenario (that only happens on Play/replay). `at`/`at_t` set the on-screen clock (event time at offset at_t);
-    `hl=x1,y1,x2,y2` (0..1) highlights a box on cameras without a script overlay."""
-    from datetime import datetime
-
+    `hl=x1,y1,x2,y2` (0..1) highlights a box."""
     from fastapi.responses import Response
 
     from app.vision import clips
 
     try:
-        when = datetime.fromisoformat(at) if at else None
         box = [float(v) for v in hl.split(",")] if hl else None
     except ValueError:
-        raise HTTPException(400, "bad at/hl") from None
-    jpg = clips.render(cam_id, max(0.0, t), when, at_t, box)
+        raise HTTPException(400, "bad hl") from None
+    jpg = clips.render(cam_id, max(0.0, t), box)
     if jpg is None:
         raise HTTPException(404, "no recorded clip for this camera")
     return Response(jpg, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=300"})
