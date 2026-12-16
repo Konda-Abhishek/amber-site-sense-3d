@@ -13,7 +13,7 @@ import numpy as np
 
 from app.rules.vehicles import record_uptime
 from app.settings import ROOT, S, cameras_cfg
-from app.vision import anpr, annotate
+from app.vision import anpr, annotate, live_positions
 from app.vision.pipeline import CameraPipeline
 
 log = logging.getLogger("worker")
@@ -75,6 +75,7 @@ class CameraWorker(threading.Thread):
             return
         w, h = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)), int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
         src_fps = cap.get(cv2.CAP_PROP_FPS) or 15
+        live_positions.clear(self.cam["id"])  # a new run: forget where the last one left its boxes
         self.pipeline = CameraPipeline({**self.cam, "_w": w, "_h": h})
         if self.cam.get("kind") == "gate":
             self.status = "loading the plate reader"

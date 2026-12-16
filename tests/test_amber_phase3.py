@@ -317,8 +317,8 @@ def test_the_other_one_is_resolved_before_any_provider(played):
 
 
 def test_find_material_answers_shelves_and_equipment(played):
-    s = T.call("find_material", {"query": "shelf B3"})
-    assert s.status == "ok" and "damper" in s.answer.lower() and "Shelf B3" in s.answer
+    s = T.call("find_material", {"query": "shelf B3"})  # four boxes rest on B3 after the aisle clip: Amber asks which
+    assert s.status == "needs_human" and "4 boxes" in s.answer and "Shelf B3" in s.answer and "damper" in s.answer.lower()
     c = T.call("find_material", {"query": "the chiller"})
     assert c.status == "ok" and "Level 3 plant room" in c.answer and "ui_action" not in c.data and c.data["map"]
     assert T.call("find_material", {"query": "shelf Z9"}).status == "unmatched"

@@ -297,8 +297,13 @@ def _cameras(anchors: dict[str, dict[str, Any]], gates: list[dict[str, Any]], ro
             pos, look = (a["x"] + 6, a["y"] + 3.2, a["z"] + 2.5), (a["x"], a["y"] + 1, a["z"])
         elif kind == "aisle":
             covers = f"L{lv}-STORE"
-            a = anchors.get(covers) or anchors[f"L{lv}-CORR"]
-            pos, look = (a["x"] + 9, a["y"] + 3.4, a["z"] + 5), (a["x"] - 2, a["y"], a["z"] - 2)
+            a3, a4 = anchors.get(f"L{lv}-B3"), anchors.get(f"L{lv}-B4")
+            a = a3 or anchors.get(covers) or anchors[f"L{lv}-CORR"]
+            if a3 and a4:
+                mx = (a3["x"] + a4["x"]) / 2
+                pos, look = (mx - 0.6, a["y"] + 2.7, a["z"] + 4.2), (mx - 0.6, a["y"] + 1.0, a["z"] - 3.5)
+            else:
+                pos, look = (a["x"] + 9, a["y"] + 3.4, a["z"] + 5), (a["x"] - 2, a["y"], a["z"] - 2)
         elif kind == "room":
             room = next((k for k, v in anchors.items() if v["level"] == lv and k.endswith("-PR-01")), None)
             covers = room or f"L{lv}-CORR"
@@ -308,10 +313,13 @@ def _cameras(anchors: dict[str, dict[str, Any]], gates: list[dict[str, Any]], ro
             a = anchors.get(f"L{lv}-CORR") or anchors["YARD"]
             covers, pos, look = f"L{lv}-CORR", (a["x"], a["y"] + 3, a["z"]), (a["x"] + 4, a["y"], a["z"])
         gate_video = next((g.get("video") for g in gates if g["id"] == covers and g.get("video")), None)
+        src = str(c.get("source") or "")  # the store camera's own recording, so both views show the same boxes
+        aisle_video = f"/{src}" if cid == "CAM-AISLE-2" and src.startswith("videos/") and (ROOT / src).exists() else None
+        cam_video = gate_video or aisle_video
         out.append({"id": cid, "name": dsp.camera_name(cid) if hasattr(dsp, "camera_name") else c["name"],
                     "level": lv, "kind": kind, "covers": covers, "covers_name": anchors.get(covers, {}).get("label", ""),
                     "pos": [round(v, 2) for v in pos], "look": [round(v, 2) for v in look],
-                    **({"video": gate_video} if gate_video else {})})
+                    **({"video": cam_video} if cam_video else {})})
     return out
 
 
@@ -359,16 +367,24 @@ def pins() -> list[dict[str, Any]]:
     from app.db import session
     from app.models import Carton, Sighting
 
-    extra = _shelves_3d_only(model())
+    m = model()
+    extra = _shelves_3d_only(m)
+    covers = {c["id"]: c["covers"] for c in m["cameras"]}
     with session() as s:
         latest = dict(s.exec(select(Sighting.carton_id, Sighting.shelf_id).order_by(Sighting.id)).all())
-        boxes = {c.label_code.split(":")[-1]: (c.last_seen_shelf_id, c.dest_shelf_id, latest.get(c.id)) for c in s.exec(select(Carton)).all()}
+        boxes = {c.label_code.split(":")[-1]: (c.last_seen_shelf_id, c.dest_shelf_id, latest.get(c.id), c.last_seen_camera_id)
+                 for c in s.exec(select(Carton)).all()}
     out = []
     for p in sitemap.item_pins():
-        seen, dest, sight = boxes.get(p["id"], (None, None, None))
+        seen, dest, sight, cam = boxes.get(p["id"], (None, None, None, None))
         # a camera that read the shelf knows more than where the camera itself hangs
         if p.get("seen") and seen in extra and (not p.get("place") or sight == seen):
             p = {**p, "place": seen, "place_name": dsp.place(seen), "accuracy": "exact", "radius": 0}
+        elif p.get("seen") and not p.get("place") and not seen and covers.get(cam) in m["anchors"]:
+            # seen by a camera on a floor the 2D plan does not draw (e.g. the Level 1 hoist): the area it covers
+            place = covers[cam]
+            p = {**p, "place": place, "place_name": m["anchors"][place]["label"], "accuracy": "camera", "radius": 0,
+                 "off_plan": True}
         if not p.get("should_be_place") and dest in extra:
             p = {**p, "should_be_place": dest}
         out.append(p)
@@ -402,7 +418,32 @@ def items() -> list[dict[str, Any]]:
                     "should_be": p.get("should_be"), "should_be_place": should,
                     "should_pos": {"x": sp["x"], "y": sp["y"] + 1.0, "z": sp["z"]} if sp else None,
                     "last_seen_time": p.get("last_seen_time"), "source": p.get("source"),
-                    "confidence": p.get("confidence"), "clip": p.get("clip"), "misplaced": p.get("misplaced", False), "on_map": (place or should) not in extra})
+                    "confidence": p.get("confidence"), "clip": p.get("clip"), "misplaced": p.get("misplaced", False),
+                    "on_map": (place or should) not in extra and not p.get("off_plan")})
+    return _with_live(out)
+
+
+def _with_live(out: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Put boxes a camera is tracking right now at their projected floor position, and add unlabelled ones."""
+    from app.vision import live_positions
+
+    live = live_positions.fresh()
+    for it in out:
+        lp = live.get(it["id"])
+        it["projected"] = lp is not None
+        if lp:
+            it.update(pos=lp["pos"], spread=0.0, level=lp["level"], camera_id=lp["camera_id"])
+            it["place_name"] = it["place_name"] or dsp.camera_name(lp["camera_id"])
+    for id_, lp in live.items():
+        if not lp["unlabelled"]:
+            continue
+        place = lp["place"]
+        out.append({"id": id_, "title": "Unlabelled box", "status": "warn", "status_word": "No label", "place": place,
+                    "place_name": dsp.place(place) if place else dsp.camera_name(lp["camera_id"]), "level": lp["level"],
+                    "accuracy": "floor", "spread": 0.0, "pos": lp["pos"], "should_be": None, "should_be_place": None,
+                    "should_pos": None, "last_seen_time": None, "source": dsp.camera_name(lp["camera_id"]),
+                    "confidence": None, "clip": None, "misplaced": False, "on_map": False,
+                    "projected": True, "camera_id": lp["camera_id"]})
     return out
 
 
@@ -436,6 +477,14 @@ def hide_3d_only(data: dict[str, Any]) -> dict[str, Any]:
 
 def _route(m: dict[str, Any], src: str, dst: str) -> dict[str, Any] | None:
     """sitemap.route(); for a shelf only the 3D model has, the 2D route to its store door plus the last steps inside."""
+    if dst.startswith("HOIST-L") and dst not in sitemap.places() and dst in m["anchors"]:
+        r = sitemap.route(src, "HOIST-L0")  # a landing the 2D plan does not draw: ride up from the ground
+        if not r:
+            return None
+        lv = m["anchors"][dst]["level"]
+        walk = r["steps"][:-1] + [f"Walk to {sitemap.name('HOIST-L0')}."] if len(r["path"]) > 1 else r["steps"]
+        return {**r, "to": dst, "path": r["path"] + [dst],
+                "steps": walk + [f"Take the hoist to {dsp.level(lv)}."]}
     if dst not in _shelves_3d_only(m):
         return sitemap.route(src, dst)
     A = m["anchors"]

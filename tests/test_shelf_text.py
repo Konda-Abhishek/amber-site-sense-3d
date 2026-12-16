@@ -29,10 +29,11 @@ def test_parse(text, level, want):
     assert shelftext.parse(text, KNOWN, level) == want
 
 
+# The box on camera (DM0401) belongs on L2-B2, so the tests can put it on the right and the wrong shelf.
 def frame(x=700, marker=None):
     f = np.full((720, 1280, 3), 125, np.uint8)
     f[200:450, x:x + 370] = (85, 130, 180)
-    f[235:415, x + 50:x + 320] = cv2.resize(labels.carton_label("KYC1:BV2402", "2in ball valve", "L2-B2", 1200, 800), (270, 180), interpolation=cv2.INTER_AREA)
+    f[235:415, x + 50:x + 320] = cv2.resize(labels.carton_label("KYC1:DM0401", "AHU-3 damper kit", "L2-B2", 1200, 800), (270, 180), interpolation=cv2.INTER_AREA)
     if marker:
         f[500:620, x + 125:x + 245] = cv2.resize(labels.aruco_image(marker), (120, 120), interpolation=cv2.INTER_AREA)
     return f

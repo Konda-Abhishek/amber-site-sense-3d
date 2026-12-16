@@ -155,11 +155,11 @@ def test_delivery_log_rows_and_journey(site):
     assert all(not CODES.search(t) for t in texts)
 
     ws = _row(log, "Wrong shelf", "damper")
-    assert ws["title"] == "AHU-3 damper kit — 1 of 2 boxes" and ws["place"] == "Level 2, Shelf B1"
+    assert ws["title"] == "AHU-3 damper kit — 1 of 2 boxes" and ws["place"] == "Level 2, Shelf B3"
     assert ws["clip"]["camera_id"] == "CAM-AISLE-2"
 
     stored = [r for r in rows if r["status_word"] == "Stored"]
-    assert any(r["place"] == "Level 2, Shelf B2" and "Ball valve" in r["title"] for r in stored)
+    assert any(r["place"] == "Level 2, Shelf B4" and "Ball valve" in r["title"] for r in stored)
     assert any(r["status_word"] == "Wrong gate" for r in rows)
 
     # severity first, then newest

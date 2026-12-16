@@ -32,7 +32,7 @@ def run(cam_id, seconds=None, fps=5):
 
 def test_no_camera_is_scripted():
     cams = cameras_cfg()
-    assert len(cams) == 7 and not [c["id"] for c in cams if "script" in c]
+    assert len(cams) == 8 and not [c["id"] for c in cams if "script" in c]
     assert not list((ROOT / "videos").rglob("*.script.json")) and not (ROOT / "app" / "vision" / "scripted.py").exists()
     assert all((ROOT / c["source"]).exists() for c in cams)
 
@@ -40,9 +40,9 @@ def test_no_camera_is_scripted():
 def test_forklift_clip_for_real(site):
     ev = run("CAM-AISLE-2")
     stored = {e["code"][5:]: e["shelf"] for e in ev if e["kind"] == "sighting" and e["envelope"]["data"]["rule"] == "put_away_confirmed"}
-    assert stored == {"YS0601": "L2-B1", "BF1201": "L2-B1", "BV2402": "L2-B2", "DM0402": "L2-B3"}
+    assert stored == {"YS0601": "L2-B3", "BF1201": "L2-B3", "BV2402": "L2-B4", "DM0402": "L2-B3"}
     a = alerts_of("wrong_shelf")
-    assert len(a) == 1 and "DM0401" in a[0].message and "L2-B1" in a[0].message
+    assert len(a) == 1 and "DM0401" in a[0].message and "L2-B3" in a[0].message
     assert not alerts_of("unidentified_object")  # shelf boards and beams are not boxes
     seen = {e["envelope"]["confidence"] for e in ev if e["kind"] == "sighting"}
     assert len(seen) > 5 and max(seen) < 1.0  # worked out, not a fixed number
@@ -124,7 +124,7 @@ def test_shelf_colour_does_not_matter(site, surface):
     for m, x in ((2, 260), (3, 860)):
         f[530:650, x:x + 120] = cv2.resize(labels.aruco_image(m), (120, 120), interpolation=cv2.INTER_AREA)
     f[200:450, 120:490] = (85, 130, 180)
-    f[235:415, 170:440] = cv2.resize(labels.carton_label("KYC1:BV2402", "2in ball valve", "L2-B2", 1200, 800), (270, 180), interpolation=cv2.INTER_AREA)
+    f[235:415, 170:440] = cv2.resize(labels.carton_label("KYC1:BV2401", "2in ball valve", "L2-B2", 1200, 800), (270, 180), interpolation=cv2.INTER_AREA)
     p = CameraPipeline({"id": "SHARED-x", "name": "p", "kind": "aisle", "level": 2, "_w": 1280, "_h": 720}, detector_kind="classic")
     ev = []
     for k in range(25):

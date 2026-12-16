@@ -20,7 +20,7 @@ from app.models import (
 from app.plates import best_match, normalise, plate_hash, pretty, weighted_distance
 from app.services import lastmile
 from app.settings import S
-from app.vision import crops
+from app.vision import crops, live_positions
 
 log = logging.getLogger("vehicles")
 ACTIVE = ("scheduled", "pending_confirm")
@@ -74,7 +74,18 @@ def candidates(now: datetime | None = None) -> list[DeliveryBooking]:
         return [b for b in rows if b.status in ACTIVE and b.slot_start - win <= now <= b.slot_end + win]
 
 
+def _publish_sighting(e: Envelope, camera_id: str, gate_id: str | None, offset_s: float | None) -> Envelope:
+    d = e.data or {}  # ids only: a plate that matched no booking must not leave through the event stream
+    live_positions.sighting("vehicle", d.get("delivery_id") or d.get("booking_id"), camera_id, gate_id or None,
+                            d.get("status") or e.status, offset_s)
+    return e
+
+
 def handle_observation(obs: VehicleObservation) -> Envelope:
+    return _publish_sighting(_handle_observation(obs), obs.camera_id, obs.gate_id, obs.video_offset_s)
+
+
+def _handle_observation(obs: VehicleObservation) -> Envelope:
     """Decide what a finished vehicle observation at a gate means and act on it."""
     import time
     t0 = time.perf_counter()
@@ -367,8 +378,9 @@ def confirm_match(read_id: int, delivery_id: str, confirm: bool, actor: str) -> 
         rr.match_status = "confirmed"
         s.add(rr)
         s.commit()
-    return _arrive(b, obs, r.plate_text, 1.0, {"human_confirmed": True, "confirmed_by": actor}, cam_src, __import__("time").perf_counter(),
-                   confirmed_by=actor, read=r)
+    e = _arrive(b, obs, r.plate_text, 1.0, {"human_confirmed": True, "confirmed_by": actor}, cam_src,
+                __import__("time").perf_counter(), confirmed_by=actor, read=r)
+    return _publish_sighting(e, r.camera_id, r.gate_id, None)
 
 
 # ---- background checks ---------------------------------------------------------------------

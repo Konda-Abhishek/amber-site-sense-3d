@@ -32,14 +32,16 @@ def saw(cam: str) -> None:
         _truck(cam, "GATE-1", "KY01AB1234", 0.99, 22, "KYV1:P2211A", 12.4)    # the right truck
         _truck(cam, "GATE-1", "KY02CD5678", 0.99, 22, "KYV1:P2190B", 19.8)    # booked at the other gate
         _truck(cam, "GATE-1", "KY99ZZ0000", 0.95, 8, None, 27.2)              # nobody knows it
+    elif cam == "CAM-ENTRANCE":
+        _truck(cam, "", "93H07560", 0.99, 15, None, 8.0)
     elif cam == "CAM-HOIST-3":
         _box(cam, "BV2401", 3.2, direction="in")
         _box(cam, "CH0201", 3.6, direction="in")
     elif cam == "CAM-AISLE-2":
-        for i, (code, shelf) in enumerate((("YS0601", "L2-B1"), ("BF1201", "L2-B1"), ("BV2402", "L2-B2"), ("DM0402", "L2-B3"))):
+        for i, (code, shelf) in enumerate((("YS0601", "L2-B3"), ("BF1201", "L2-B3"), ("BV2402", "L2-B4"), ("DM0402", "L2-B3"))):
             _box(cam, code, 0.5 + 0.3 * i, shelf_id=shelf, resting=True)
         _unlabelled(cam, "L2-B3", 2.8)
-        _box(cam, "DM0401", 4.8, shelf_id="L2-B1", resting=True)
+        _box(cam, "DM0401", 4.8, shelf_id="L2-B3", resting=True)
     elif cam == "CAM-ROOM-L3PR":
         from app.services import equipment
 
@@ -53,5 +55,5 @@ def saw(cam: str) -> None:
             _box(cam, code, 0.6 + 2.6 * i, reads=2, source="glasses")
         deliveries.pod_from_codes("DEL-2211", [{"code": f"KYC1:{c}", "offset_s": 0.6 + 2.6 * i} for i, c in enumerate(codes)],
                                   source="glasses")
-    elif cam != "CAM-GATE-2" and cam != "CAM-ENTRANCE":
+    elif cam != "CAM-GATE-2":
         raise ValueError(cam)

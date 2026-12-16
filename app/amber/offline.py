@@ -13,6 +13,9 @@ from app.amber import tools as T
 from app.amber.base import AmberProvider
 from app.envelope import Envelope
 
+VERDICT_Q = re.compile(r"\b(right|correct|wrong|ok|okay)\b.*\b(place|shelf|rack|spot|floor|location)\b|"
+                       r"\bis (this|it|that)\b.*\b(right|correct|ok|okay|wrong)\b|"
+                       r"\bwhat (should|do) i do( next)?\b|\bwhat next\b|\bnext step\b", re.I)
 CODE = r"(?:KYC1:)?([A-Z]{2}\d{4})"
 DEL = r"(DEL-?\d{4})"
 PLATE = r"\b(KY\s?\d{1,2}\s?[A-Z]{1,3}\s?\d{4})\b"
@@ -64,9 +67,23 @@ class OfflineProvider(AmberProvider):
     def route(self, text: str, c: dict[str, Any] | None = None) -> list[tuple[str, dict[str, Any]]]:
         c = c or ctx.current()
         t = text.strip()
+        scan = ctx.scan_code(c)
+        if scan and not re.search(CODE, t.upper()):
+            # a photo was just scanned in Shared Perception: "this", "it", "its shelf" mean that item
+            t = re.sub(r"\b(this|that|its|it)\b(\s+(box|item|carton|one))?", scan, t, flags=re.I)
         u = t.upper()
         low = t.lower()
         code = re.search(CODE, u)
+        if scan and (m := re.match(r"^(?:please )?(?:notify|tell|alert|ping|message)\s+(?:the |my )?(?:supervisor|sup|super)\b\s*[:,.]?\s*(.*)$", low)):
+            sc = c.get("shared_scan") or {}
+            lvl = sc.get("level") if isinstance(sc.get("level"), int) else c.get("level")
+            role = R.resolve_role(f"L{lvl} supervisor") if lvl is not None and lvl > 0 else R.resolve_role("gate supervisor")
+            if role:
+                said = t[len(t) - len(m.group(1)):].strip() if m.group(1) else ""
+                msg = said or f"{scan.split(':')[1]}: {sc.get('answer') or 'check this item'}"
+                return [("notify_role", {"role": role, "message": msg, "confirm": False})]
+        if scan and VERDICT_Q.search(low) and not re.search(r"\b(alert|map|camera|clip)\b", low):
+            return [("where_does_this_go", {"carton_code": scan.split(":")[1]})]
         dl = re.search(DEL, u)
         plate = re.search(PLATE, u)
         tm = re.search(TIME, low)
@@ -233,6 +250,11 @@ class OfflineProvider(AmberProvider):
 
         e = envs[-1]
         reply = plain_codes(e.answer)
+        if calls[-1][0] == "where_does_this_go" and ctx.scan_code(context) and VERDICT_Q.search(text):
+            v = ctx.verdict(context)
+            sc = (context or {}).get("shared_scan") or {}
+            nxt = f" {sc['human_action']}" if sc.get("human_action") and re.search(r"\bwhat\b|\bnext\b", text, re.I) else ""
+            reply = f"{plain_codes(v)}{nxt} Its record: {reply}" if v else reply
         if e.status == "ok" and e.confidence < 0.9:
             reply += f" (confidence {e.confidence:.2f})"
         if e.status in ("needs_human", "unmatched") and e.human_action and not e.data.get("choices") \

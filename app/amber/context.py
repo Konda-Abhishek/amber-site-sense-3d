@@ -50,8 +50,66 @@ def shift(now: Any = None) -> str:
 def make(role: str | None = None, screen: dict[str, Any] | None = None, history_id: str | None = None) -> dict[str, Any]:
     info = role_info(role)
     sc = dict(screen or {})
-    return {**info, "screen": sc, "history_id": history_id, "tab": sc.get("tab"),
+    return {**info, "screen": sc, "history_id": history_id, "tab": sc.get("tab"), "shared_scan": clean_scan(sc.get("shared_scan")),
             "selected_alert_id": sc.get("selected_alert_id"), "selected_camera": sc.get("selected_camera")}
+
+
+SCAN_KEYS = ("kind", "level", "gate", "item_code", "detected_place", "expected_place", "status", "answer",
+             "human_action", "camera_id")
+CARTON_CODE = re.compile(r"^(?:KYC1:)?([A-Z]{2}\d{4})$")
+
+
+def clean_scan(raw: Any) -> dict[str, Any] | None:
+    """The latest Shared Perception photo result the phone sends along with a question: short plain fields only."""
+    if not isinstance(raw, dict):
+        return None
+    out: dict[str, Any] = {}
+    for k in SCAN_KEYS:
+        v = raw.get(k)
+        if isinstance(v, bool) or v is None or v == "":
+            continue
+        out[k] = v if k == "level" and isinstance(v, int) else " ".join(str(v).split())[:200]
+    if raw.get("needs_human") is True:
+        out["needs_human"] = True
+    return out or None
+
+
+def scan_code(c: dict[str, Any] | None = None) -> str | None:
+    """Carton label of the item just scanned in Shared Perception (None if the scan was a shelf/plate/nothing)."""
+    sc = (c or current()).get("shared_scan") or {}
+    m = CARTON_CODE.match(str(sc.get("item_code") or "").upper())
+    return f"KYC1:{m.group(1)}" if m else None
+
+
+def verdict(c: dict[str, Any] | None = None) -> str | None:
+    """'Is this in the right place?' for the scanned item: where the photo put it vs where its record says it goes."""
+    from sqlmodel import select
+
+    from app.db import session
+    from app.models import Carton
+
+    code = scan_code(c)
+    if not code:
+        return None
+    sc = (c or current()).get("shared_scan") or {}
+    with session() as s:
+        carton = s.exec(select(Carton).where(Carton.label_code == code)).first()
+    if carton is None:
+        return f"{code} is not in any delivery record, so it has no right place yet."
+    dest = carton.dest_shelf_id or f"Level {carton.dest_level}"
+    rack = re.search(r"\b(L\d-[A-Z]\d{1,2})\b", str(sc.get("detected_place") or ""))
+    if rack:
+        ok = carton.dest_shelf_id is not None and rack.group(1) == carton.dest_shelf_id
+        return (f"Yes: the photo shows it on {rack.group(1)}, which is where it belongs." if ok else
+                f"No: the photo shows it on {rack.group(1)}, but it belongs on {dest}.")
+    where = sc.get("detected_place")
+    if where:
+        lvl = re.search(r"Level (\d)", str(where))
+        if lvl and carton.dest_level is not None:
+            ok = int(lvl.group(1)) == carton.dest_level
+            return (f"The photo shows it on {where}, which is the right floor (it belongs on {dest})." if ok else
+                    f"No: the photo shows it on {where}, but it belongs on {dest}.")
+    return f"The photo does not show where it is (no rack sign in view). It belongs on {dest}."
 
 
 def set_current(ctx: dict[str, Any] | None) -> Any:
@@ -91,6 +149,16 @@ def block(ctx: dict[str, Any] | None = None) -> str:
     if c.get("selected_camera"):
         sel.append(f"camera {c['selected_camera']}")
     lines.append(f"Selected (\"this\" means it): {', '.join(sel)}." if sel else "Nothing is selected.")
+    sc = c.get("shared_scan")
+    if sc:
+        bits = [f"{k.replace('_', ' ')}: {sc[k]}" for k in ("item_code", "kind", "level", "gate", "detected_place",
+                                                           "expected_place", "status", "answer", "human_action", "camera_id")
+                if sc.get(k) is not None]
+        lines.append("Shared Perception (the phone photo just scanned): " + "; ".join(bits) + ".")
+        code = scan_code(c)
+        if code:
+            lines.append(f"\"this\", \"it\" and \"this box/item\" mean {code} from that photo; use that code in tools "
+                         "without asking the person to type it.")
     return "\n".join(lines)
 
 

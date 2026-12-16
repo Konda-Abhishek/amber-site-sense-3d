@@ -25,7 +25,7 @@ from app.models import Carton, Room, Shelf
 from app.rules import cartons as carton_rules
 from app.rules import vehicles as vehicle_rules
 from app.settings import S
-from app.vision import annotate, anpr, confidence, crops, detector as det_mod, linecross, markers, qr, shelftext
+from app.vision import annotate, anpr, confidence, crops, detector as det_mod, linecross, live_positions, markers, qr, shelftext
 
 log = logging.getLogger("pipeline")
 
@@ -64,6 +64,8 @@ class CodeTrack:
     emitted: bool = False
     snapshot: str | None = None
     looks: list[tuple[float, float]] = field(default_factory=list)  # (t, how clearly it was read; 0 = missed)
+    tracker: Any = None              # CSRT box tracker, re-anchored on every QR read, between reads
+    t_qr: float = 0.0                # video time of the last QR read
 
 
 @dataclass
@@ -113,6 +115,7 @@ class CameraPipeline:
         self.latency_ms: list[float] = []
         self.qr_attempts = 0
         self.qr_reads = 0
+        self._qr_shape: Any = None  # QR shape check for the box tracker (see _follow)
         self.stats: Counter[str] = Counter()
         with session() as s:
             self.shelf_by_marker = {sh.marker_id: sh.id for sh in s.exec(select(Shelf)).all()}
@@ -312,7 +315,10 @@ class CameraPipeline:
                     del self.tracks[tid]
                 continue
             color, label = annotate.GREY, ""
+            box = [ts.bbox[0] / w, ts.bbox[1] / h, ts.bbox[2] / w, ts.bbox[3] / h]
             if ts.code:
+                if not (ts.resting and ts.shelf_id):
+                    live_positions.track(self.cam, ts.code.split(":")[-1], box, t)
                 ev += self._emit_aisle(ts, frame, t)
                 with session() as s:
                     c = s.exec(select(Carton).where(Carton.label_code == ts.code)).first()
@@ -327,6 +333,9 @@ class CameraPipeline:
                 if (ts.resting and ts.resting_tries >= int(S("cartons.unidentified_tries", 6))
                         and not ts.unidentified_flagged and ts.shelf_id):
                     ev += self._unidentified(ts, frame, t)
+                if ts.unidentified_flagged:
+                    live_positions.track(self.cam, f"unlabelled:{self.id}:{tid}", box, t, place=ts.shelf_id,
+                                         unlabelled=True)
             annotate.box(vis, ts.bbox, color, label)
         if t - self.last_count_t >= 15:
             self.last_count_t = t
@@ -424,6 +433,7 @@ class CameraPipeline:
         alerts.raise_alert("unidentified_object", msg, envelope=e, camera_id=self.id, snapshot_path=snap,
                            dedup_key=f"unidentified:{self.id}:{ts.shelf_id}:{ts.track_id}",
                            zone_ids=[routing.zone_for_level(sh.level if sh else self.level)])
+        live_positions.sighting("unidentified", None, self.id, ts.shelf_id, e.status, t)
         self.stats["unidentified"] += 1
         return [{"kind": "unidentified_object", "t": round(t, 2), "shelf": ts.shelf_id, "envelope": e.model_dump()}]
 
@@ -466,6 +476,7 @@ class CameraPipeline:
             cv2.polylines(vis, [m.corners.astype(int)], True, annotate.BLUE, 3)
             if m.kind == "room":
                 self.room_seen[m.id] = t
+        read_now = {r.text for r in reads}
         for r in reads:
             cx, cy = (r.bbox[0] + r.bbox[2]) / 2, (r.bbox[1] + r.bbox[3]) / 2
             if r.kind == "equipment":
@@ -482,6 +493,8 @@ class CameraPipeline:
                 self.pov_looks.setdefault(r.text, []).append((t, confidence.clarity(frame, r.poly)))
                 annotate.box(vis, r.bbox, annotate.GREEN, r.text.split(":")[1])
                 continue
+            live_positions.track(self.cam, r.text.split(":")[-1],
+                                 [r.bbox[0] / w, r.bbox[1] / h, r.bbox[2] / w, r.bbox[3] / h], t)
             ct = self.code_tracks.get(r.text)
             if ct is None:
                 ct = CodeTrack(r.text, (t, cx, cy), (t, cx, cy), r.bbox)
@@ -498,12 +511,13 @@ class CameraPipeline:
                 ct.last = (t, cx, cy)
                 ct.reads += 1
                 ct.bbox = r.bbox
+            self._anchor(ct, frame, r.bbox, t)
             annotate.box(vis, r.bbox, annotate.RED if ct.direction == "in" else annotate.GREY,
                          f"{r.text.split(':')[1]} {ct.direction or ''}")
-        read_now = {r.text for r in reads}
         for code, looks in self.pov_looks.items():
             if code not in read_now and t - max(x for x, c in looks if c > 0) < 1.0:
                 looks.append((t, 0.0))  # in view a moment ago, missed in this picture
+        ev += self._follow(frame, vis, t, read_now)
         for code, ct in list(self.code_tracks.items()):
             if code not in read_now and t - ct.last[0] < 1.0:
                 ct.looks.append((t, 0.0))  # in view a moment ago, missed in this picture
@@ -512,6 +526,83 @@ class CameraPipeline:
                 del self.code_tracks[code]
         if self.kind in ("room", "pov"):
             ev += self._room_check(t)
+        return ev
+
+    def _anchor(self, ct: CodeTrack, frame: np.ndarray, bbox: tuple[float, float, float, float], t: float) -> None:
+        """(Re)start the box tracker on the label just read. The QR is only readable while it faces the camera, so
+        between reads the tracker keeps the box (and its line crossing) followed."""
+        x1, y1, x2, y2 = crops.pad_box(bbox, frame.shape, pad=0.3)
+        if x2 - x1 < 8 or y2 - y1 < 8:
+            return
+        try:
+            tr = cv2.TrackerCSRT_create()
+            tr.init(frame, (x1, y1, x2 - x1, y2 - y1))
+        except cv2.error:  # pragma: no cover
+            log.exception("[%s] tracker init failed", self.id)
+            return
+        ct.tracker, ct.t_qr = tr, t
+
+    def _follow(self, frame: np.ndarray, vis: np.ndarray, t: float, read_now: set[str]) -> list[dict[str, Any]]:
+        """Follow boxes whose QR was not readable in the full frame. The tracker is only trusted while its patch
+        still holds that QR: an enlarged crop is decoded first (a read the full-frame scan missed), else the QR's
+        shape must still be detectable there. A panning camera (PTZ) makes the tracker slide onto the background,
+        and this check drops it on the next frame instead of drawing a box on a wall."""
+        ev: list[dict[str, Any]] = []
+        h, w = frame.shape[:2]
+        hold = float(S("cartons.track_hold_s", 4))
+        for code, ct in self.code_tracks.items():
+            if code in read_now or ct.tracker is None:
+                continue
+            if t - ct.t_qr > hold:
+                ct.tracker = None
+                continue
+            try:
+                ok, (x, y, bw, bh) = ct.tracker.update(frame)
+            except cv2.error:  # pragma: no cover
+                ok = False
+            if not ok or bw <= 0 or bh <= 0:
+                ct.tracker = None
+                continue
+            x1, y1, x2, y2 = crops.pad_box((x, y, x + bw, y + bh), frame.shape, pad=0.6)
+            if x2 - x1 < 8 or y2 - y1 < 8:
+                ct.tracker = None
+                continue
+            big = cv2.resize(frame[y1:y2, x1:x2], None, fx=2, fy=2, interpolation=cv2.INTER_CUBIC)
+            self.qr_attempts += 1
+            hit = next((r for r in qr.decode(big, qr.ANY_RE) if r.text == code), None)
+            if hit:
+                self.qr_reads += 1
+                ct.reads += 1
+                ct.looks.append((t, confidence.clarity(big, hit.poly) if hit.poly is not None else 0.5))
+                read_now.add(code)
+                box = tuple(float(v) for v in (x1 + hit.bbox[0] / 2, y1 + hit.bbox[1] / 2,
+                                               x1 + hit.bbox[2] / 2, y1 + hit.bbox[3] / 2))
+                self._anchor(ct, frame, box, t)
+                tag = ""
+            else:
+                if self._qr_shape is None:
+                    self._qr_shape = cv2.QRCodeDetector()
+                try:
+                    found, pts = self._qr_shape.detect(big)
+                except cv2.error:  # pragma: no cover
+                    found, pts = False, None
+                if not found or pts is None:
+                    ct.tracker = None  # the label is no longer where the tracker is: stop showing it
+                    continue
+                q = pts.reshape(-1, 2) / 2
+                box = (x1 + float(q[:, 0].min()), y1 + float(q[:, 1].min()), x1 + float(q[:, 0].max()),
+                       y1 + float(q[:, 1].max()))
+                tag = " (tracking)"
+            cx, cy = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
+            d = linecross.crossing((ct.last[1], ct.last[2]), (cx, cy), self.line, w, h, self.in_dir)
+            if d and ct.direction is None:
+                ct.direction = d
+                ev += self._emit_code_track(ct, t)
+            ct.last, ct.bbox = (t, cx, cy), box
+            if self.kind != "pov":
+                live_positions.track(self.cam, code.split(":")[-1], [box[0] / w, box[1] / h, box[2] / w, box[3] / h], t)
+            annotate.box(vis, box, annotate.RED if ct.direction == "in" else annotate.GREY,
+                         f"{code.split(':')[1]} {ct.direction or ''}{tag}")
         return ev
 
     def _emit_code_track(self, ct: CodeTrack, t: float) -> list[dict[str, Any]]:
