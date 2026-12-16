@@ -12,10 +12,10 @@ from app.vision.pipeline import CameraPipeline
 from tests.conftest import alerts_of
 
 
-def run(cam_id, seconds=None, fps=5):
+def run(cam_id, seconds=None, fps=5, source=None):
     """One camera's own clip through the real pipeline, at the speed the app processes it."""
     cam = next(c for c in cameras_cfg() if c["id"] == cam_id)
-    cap = cv2.VideoCapture(str(ROOT / cam["source"]))
+    cap = cv2.VideoCapture(str(ROOT / (source or cam["source"])))
     src = cap.get(cv2.CAP_PROP_FPS) or 24
     p = CameraPipeline({**cam, "_w": int(cap.get(3)), "_h": int(cap.get(4))}, detector_kind="classic")
     ev, i, t = [], 0, 0.0
@@ -37,8 +37,15 @@ def test_no_camera_is_scripted():
     assert all((ROOT / c["source"]).exists() for c in cams)
 
 
+def test_store_clip_for_real(site):
+    ev = [e for e in run("CAM-AISLE-2") if e["kind"] == "sighting"]
+    assert {e["code"] for e in ev} == {"KYC1:DM0401"} and not ev[0]["resting"]  # in the man's hands first
+    a = alerts_of("wrong_shelf")
+    assert len(a) == 1 and "L2-B3" in a[0].message and not alerts_of("unidentified_object")
+
+
 def test_forklift_clip_for_real(site):
-    ev = run("CAM-AISLE-2")
+    ev = run("CAM-AISLE-2", source="videos/06_forklift_aisle_real.mp4")
     stored = {e["code"][5:]: e["shelf"] for e in ev if e["kind"] == "sighting" and e["envelope"]["data"]["rule"] == "put_away_confirmed"}
     assert stored == {"YS0601": "L2-B3", "BF1201": "L2-B3", "BV2402": "L2-B4", "DM0402": "L2-B3"}
     a = alerts_of("wrong_shelf")

@@ -19,11 +19,10 @@ cameras:
      in_direction: left_to_right, line: [0.65, 0.0, 0.65, 1.0],
      homography: {src: [[0.20, 0.55], [0.95, 0.55], [0.98, 0.98], [0.15, 0.98]],
                   dst: [[-3.4, 25.7], [-3.4, 22.3], [0.0, 22.3], [0.0, 25.7]]}}
-  - {id: CAM-AISLE-2,   name: "Floor 2 Store aisle", kind: aisle, level: 2, facility_id: FAC-L2, zone_id: Z-L2, source: videos/06_forklift_aisle_real.mp4, aliases: ["cctv 4", "cam 4", "camera 4", "aisle", "aisle cam", "store", "level 2 store", "l2 store", "storage aisle", "shelf rack", "forklift", "shelves", "racking"],
+  - {id: CAM-AISLE-2,   name: "Floor 2 Store aisle", kind: aisle, level: 2, facility_id: FAC-L2, zone_id: Z-L2, source: videos/06_aisle_l2_rack_real.mp4, aliases: ["cctv 4", "cam 4", "camera 4", "aisle", "aisle cam", "store", "level 2 store", "l2 store", "storage aisle", "shelf rack", "forklift", "shelves", "racking"],
      enabled: true, loop: true,
-     # floor homography: dst = L2-STORE bounds from bim.model(). This picture shows the first 20 m of the 60 m wide
-     # store, so the store's right side lies outside it (u = 3); rough, but the racks land near their 3D shelves
-     homography: {src: [[0.0, 0.35], [3.0, 0.35], [3.0, 1.0], [0.0, 1.0]],
+     # floor homography: dst = L2-STORE bounds from bim.model(), camera looks north
+     homography: {src: [[0.30, 0.35], [0.70, 0.35], [1.0, 1.0], [0.0, 1.0]],
                   dst: [[0.0, 0.0], [59.7, 0.0], [59.7, 22.6], [0.0, 22.6]]}}
   - {id: CAM-ROOM-L3PR, name: "L3 plant room",      kind: room,  level: 3, zone_id: Z-L3,  source: videos/05_install_room.mp4, aliases: ["cctv 5", "cam 5", "camera 5", "plant room", "plant room cam", "level 3 plant room", "chiller room", "room cam"],
      enabled: true, loop: true}

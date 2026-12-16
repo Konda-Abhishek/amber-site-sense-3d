@@ -137,7 +137,7 @@ sequenceDiagram
 | **Gate 1 North** (`04_gate_vehicles.mp4`) | Press Play | Misread plate → *needs confirm*; `KY01AB1234` + pass → *arrived* (auto-resolves); `KY02CD5678` → *wrong gate*; `KY99ZZ0000` → *unexpected vehicle* (hash only) |
 | **Site entrance road** (`07_site_entrance.mp4`) | Press Play | Tracks plate `93H07560` and marks `DEL-2245` *arrived* |
 | **Hoist landing L3** (`02_hoist_l3_real.mp4`) | Press Play | `BV2401` → *wrong floor* (red box); `CH0201` → *L3 ok* (green box) |
-| **Floor 2 Store aisle** (`06_forklift_aisle_real.mp4`) | Press Play | Tracks `DM0401` to wrong shelf `L2-B3` (red, blinks shelf lights) |
+| **Floor 2 Store aisle** (`06_aisle_l2_rack_real.mp4`; `06_forklift_aisle_real.mp4` in the source list) | Press Play | Tracks `DM0401` to wrong shelf `L2-B3` (red, blinks shelf lights) |
 
 ---
 

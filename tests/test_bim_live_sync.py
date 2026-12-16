@@ -46,11 +46,11 @@ def items() -> dict[str, dict]:
 class Clip:
     """A camera's own video, really read by the app up to the moment asked for."""
 
-    def __init__(self, cam_id: str) -> None:
+    def __init__(self, cam_id: str, source: str | None = None) -> None:
         import cv2
 
         self.cam = cam(cam_id)
-        self.cap = cv2.VideoCapture(str(ROOT / self.cam["source"]))
+        self.cap = cv2.VideoCapture(str(ROOT / (source or self.cam["source"])))
         self.fps = self.cap.get(cv2.CAP_PROP_FPS) or 24
         self.p = CameraPipeline({**self.cam}, detector_kind="classic")
         self.i = 0
@@ -109,11 +109,11 @@ def test_projection_stays_inside_the_calibrated_floor():
 # ---- what the cameras read drives events and positions
 def test_aisle_box_moves_in_3d_then_snaps_to_its_shelf(site, events):
     c = Clip("CAM-AISLE-2")
-    c.to(6.5)
-    first = items()["DM0401"]  # on the forks
+    c.to(3.6)
+    first = items()["DM0401"]  # in the man's hands
     assert first["projected"] is True and first["pos"]["y"] == round(2 * bim.FLOOR_H + 0.35, 2)
     assert sightings(events, kind="position", id="DM0401", camera_id="CAM-AISLE-2")
-    c.to(8.5)
+    c.to(5)
     later = items()["DM0401"]
     assert later["projected"] is True and later["pos"] != first["pos"]
     c.to(15)
@@ -123,7 +123,7 @@ def test_aisle_box_moves_in_3d_then_snaps_to_its_shelf(site, events):
 
 
 def test_ok_sighting_with_no_alert_is_still_published(site, events):
-    Clip("CAM-AISLE-2").to(3.5)
+    Clip("CAM-AISLE-2", "videos/06_forklift_aisle_real.mp4").to(3.5)
     assert not [e for e, _, _ in events if e == "alert"]
     assert sightings(events, kind="carton", id="YS0601", camera_id="CAM-AISLE-2", place="L2-B3", status="stored")
 
