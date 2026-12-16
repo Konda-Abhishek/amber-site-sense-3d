@@ -46,7 +46,8 @@ const TOOL_WORDS = { find_item: "Searched for the item", find_material: "Looked 
   delivery_status: "Checked the delivery", vehicle_status: "Checked the vehicle", expected_arrivals: "Read today's bookings", list_open_alerts: "Listed open alerts",
   locate: "Lit the shelf", show_on_map: "Showed it on the map", open_camera: "Opened the camera", play_clip: "Found the clip", camera_control: "Controlled the cameras",
   filter_view: "Filtered the screen", verify_equipment: "Checked the equipment", notify_role: "Prepared a message", request_move: "Prepared a move request",
-  flag_instruction: "Prepared an instruction", record_instruction: "Opened the recorder", report_damage: "Prepared a damage report" };
+  flag_instruction: "Prepared an instruction", record_instruction: "Opened the recorder", report_damage: "Prepared a damage report",
+  investigate_lost_box: "Investigated the box's journey", floor_stock_check: "Ran the stock check", delivery_dispute: "Checked the delivery claim" };
 function stepsOf(d) {
   return (d.tool_calls || []).map((c) => { const t = (c.data || {})._tool || ""; return { title: TOOL_WORDS[t] || t.replace(/_/g, " ") || "Checked the records", status: c.status, steps: (c.data || {}).steps || [], answer: c.answer }; });
 }
@@ -161,6 +162,7 @@ function amberCard(e, h = {}) {
   if (boxId) btns.push(`<button data-b="challan">📄 Challan</button>`);
   if (d.camera_id && h.camera && !(d.ui_actions || []).some((u) => u.type === "open_camera")) btns.push(`<button data-b="cam">📷 Camera</button>`);
   card.innerHTML = `<div class="a-text">${esc(e.answer)}</div>
+    ${(d.offers || []).length ? `<div class="a-choices a-offers">${d.offers.map((o, i) => `<button class="offer" data-o="${i}" title="Opens a preview; nothing is sent until Confirm">${esc(o.label)}</button>`).join("")}</div>` : ""}
     ${(d.choices || []).length ? `<div class="a-choices">${d.choices.map((c, i) => `<button class="choice" data-c="${i}">${esc(c.label)}</button>`).join("")}</div>` : ""}
     ${d.confirm && (d.confirm.fields || []).length ? `<dl class="a-preview small">${d.confirm.fields.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>` : ""}
     ${d.confirm && d.confirm.tool ? `<div class="a-confirm row"><button class="primary" data-b="confirm">Confirm</button><button data-b="cancel">Cancel</button><span class="muted small">Nothing is sent until you confirm.</span></div>` : ""}
@@ -172,6 +174,7 @@ function amberCard(e, h = {}) {
       <span class="muted small">${Math.round(e.model_info?.latency_ms ?? 0)} ms${e.model_info?.cost_usd ? ` · $${e.model_info.cost_usd}` : ""}</span></div>
     <div class="a-steps hidden">${steps.length ? stepsHtml(steps) : ""}</div>
     <div class="a-sources hidden">${sourcesHtml(e.sources)}</div>`;
+  card.querySelectorAll(".offer").forEach((b) => (b.onclick = () => { const o = d.offers[+b.dataset.o]; b.disabled = true; h.say && h.say(o.say, o.label); }));
   card.querySelectorAll(".choice").forEach((b) => (b.onclick = () => { const c = d.choices[+b.dataset.c]; card.querySelectorAll(".choice").forEach((x) => (x.disabled = true)); b.classList.add("picked"); h.say && h.say(c.say, c.label, c); }));
   card.querySelectorAll("button[data-b]").forEach((b) => (b.onclick = async () => {
     const k = b.dataset.b;

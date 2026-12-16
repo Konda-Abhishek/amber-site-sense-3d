@@ -15,7 +15,6 @@ from abc import ABC, abstractmethod
 from typing import Any
 
 from app.amber import context as ctx
-from app.amber import harness
 from app.envelope import Envelope, Source, env
 
 SYSTEM = """You are Amber, Kaya's construction-site assistant. You see the site only through tools (cameras, Kaya
@@ -35,6 +34,10 @@ Rules:
   * "find the AHU damper kit", "look for X", "I can't find box DM0401", "can a camera see it" -> find_item
     (checks the delivery and receipt first, then sightings and cameras, then the next places; never say a
     camera confirmed a shelf, and never say a box is missing because it was not scanned).
+  * "investigate where DM0401 went", "trace BV2401", "where did X go" -> investigate_lost_box (scans every camera
+    on the route in parallel; clip seconds are positions in a clip, not site times). "stock check", "end-of-day
+    check" -> floor_stock_check(level only if said). "supplier says DEL-2211 had 6 boxes" -> delivery_dispute
+    (delivery_id, claimed_count). These only report: mention their offers, never act on them.
   * where is X -> find_material; light/blink a shelf -> locate; show on the map -> show_on_map.
   * "move box BV2401 to shelf L2-B3" -> request_move(carton, shelf), with the words as said. It only asks the
     shelf's supervisor; never say the box was moved.
@@ -61,13 +64,15 @@ class AmberProvider(ABC):
 
 def _card(envs: list[Envelope]) -> dict[str, Any]:
     """Buttons and actions for a chat card, from the tool envelopes (latest wins)."""
-    ui, choices, confirm, clip, mp, cam = [], None, None, None, None, None
+    ui, choices, confirm, clip, mp, cam, offers = [], None, None, None, None, None, None
     for e in envs:
         d = e.data or {}
         if d.get("ui_action"):
             ui.append(d["ui_action"])
         if d.get("choices"):
             choices = d["choices"]
+        if d.get("offers"):  # follow-up buttons from a read-only tool; each one starts a normal preview
+            offers = d["offers"]
         if d.get("needs_confirmation") and d.get("confirm_call"):
             confirm = {**d["confirm_call"], "preview": e.answer, "fields": d.get("preview_fields")}
         elif d.get("needs_confirmation"):
@@ -76,21 +81,21 @@ def _card(envs: list[Envelope]) -> dict[str, Any]:
         if d.get("map"):
             mp = d["map"]
         cam = d.get("camera_id") or (d.get("clip") or {}).get("camera_id") or cam
-    return {"ui_actions": ui, "choices": choices, "confirm": confirm, "clip": clip, "map": mp, "camera_id": cam}
+    return {"ui_actions": ui, "choices": choices, "confirm": confirm, "clip": clip, "map": mp, "camera_id": cam,
+            "offers": offers}
 
 
 def combine(text: str, reply: str, envs: list[Envelope], usage: dict[str, Any], started: float) -> Envelope:
     """Wrap Amber's reply in an envelope: status/confidence from the tools, sources = union of tool sources."""
     card = _card(envs)
     if not envs:
-        status, human, outcome, reason = harness.decide([], card)
-        out = env(status, reply or "I can't answer that from the project records.", confidence=0.0,
-                  human_action=human,
-                  data={"question": text, "tool_calls": [], "outcome": outcome, "outcome_reason": reason, **card},
+        out = env("unmatched", reply or "I can't answer that from the project records.", confidence=0.0,
+                  human_action="Rephrase with a carton code, delivery id, plate or item name.",
+                  data={"question": text, "tool_calls": [], **card},
                   models=usage.get("models", ["amber-offline"]), started=started, cost_usd=usage.get("cost_usd", 0.0))
         _usage(out, usage)
         return out
-    worst = harness.worst(envs)
+    worst = min(envs, key=lambda e: {"error": 0, "unmatched": 1, "needs_human": 2, "ok": 3}[e.status])
     srcs: list[Source] = []
     seen = set()
     for e in envs:
@@ -99,12 +104,17 @@ def combine(text: str, reply: str, envs: list[Envelope], usage: dict[str, Any], 
             if k not in seen:
                 seen.add(k)
                 srcs.append(s)
-    status, human, outcome, reason = harness.decide(envs, card, has_sources=bool(srcs))
+    status = worst.status
+    if status == "ok" and not srcs:  # an answer with nothing behind it is not an answer
+        status = "needs_human"
+    human = worst.human_action or ("Check the tool result." if status != "ok" else None)
+    if card["confirm"] and status == "needs_human":
+        human = "Tap Confirm to do it, or ignore to cancel."
     models = list(dict.fromkeys([*usage.get("models", []), *[m for e in envs for m in e.model_info.models]]))
     out = env(status, reply or worst.answer, confidence=min(e.confidence for e in envs), sources=srcs,
               human_action=human, started=started, cost_usd=usage.get("cost_usd", 0.0), models=models,
               data={"question": text, "tool_calls": [e.model_dump() for e in envs],
-                    "tools": [_tool_name(e) for e in envs], "outcome": outcome, "outcome_reason": reason, **card})
+                    "tools": [_tool_name(e) for e in envs], **card})
     _usage(out, usage)
     return out
 
@@ -185,7 +195,6 @@ def ask(text: str, provider: AmberProvider | None = None, role: str | None = Non
         out.data["context"] = {k: c.get(k) for k in ("role", "level", "zone", "tab", "selected_alert_id", "selected_camera")}
         ctx.remember(history_id, {"user": text, "reply": out.answer, "tools": out.data.get("tools", []),
                                   "choices": out.data.get("choices"), "status": out.status})
-        harness.record_turn(harness.turn(out, role=role))
         return out
     finally:
         ctx.reset(token)

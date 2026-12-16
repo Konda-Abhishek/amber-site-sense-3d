@@ -168,6 +168,18 @@ sequenceDiagram
 
 # Simulate an ESP32-C3 shelf light
 .\.venv\Scripts\python firmware\shelf-light\sim.py --device shelf-light-01 --key dev-key-01
+
+# Amber from the terminal (talks to the running server; macOS/Linux shortcut: ./amber)
+.\.venv\Scripts\python scripts\amber_cli.py                      # interactive: numbers pick offers, 'yes' confirms
+.\.venv\Scripts\python scripts\amber_cli.py ask "where is BV2401"
+.\.venv\Scripts\python scripts\amber_cli.py tools                # all 29 Amber tools as commands, with options
+.\.venv\Scripts\python scripts\amber_cli.py delivery-status DEL-2211
+.\.venv\Scripts\python scripts\amber_cli.py request-move BV2401 L2-B3   # shows the preview, asks "Send it? [y/N]"
+.\.venv\Scripts\python scripts\amber_cli.py investigate DM0401 --cameras 6
+.\.venv\Scripts\python scripts\amber_cli.py stock-check --level 2
+.\.venv\Scripts\python scripts\amber_cli.py dispute DEL-2211 --claimed 6
+# With GEMINI_API_KEY in .env, these three run Gemini agents (one per camera / floor / check + a coordinator) and the
+# terminal shows each agent live; without a key, the same checks run as code workers.
 ```
 
 ---
