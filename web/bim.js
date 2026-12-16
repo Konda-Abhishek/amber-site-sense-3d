@@ -500,6 +500,9 @@ class Bim3D {
   }
 
   // ---------------------------------------------------------------- the three ways in
+  // Where everything is now: a camera or a phone may have moved a box since the view was opened.
+  async refresh() { try { const d = await fetch("/api/bim/items").then((x) => x.json()); this.setItems(d.items); } catch (e) { /* keep old */ } }
+
   async open(o = {}) {
     const my = (this.req = (this.req || 0) + 1);
     const asked = !!(o.camera || o.item || (o.items || []).length || (o.level !== undefined && o.level !== null));
@@ -507,7 +510,7 @@ class Bim3D {
     await this.init();
     if (my !== this.req) return; // a newer request (e.g. Amber's fly-to) replaced this one
     this.root.querySelector(".bim-err")?.remove();
-    if (o.refresh !== false) { try { const d = await fetch("/api/bim/items").then((x) => x.json()); this.setItems(d.items); } catch (e) { /* keep old */ } }
+    if (o.refresh !== false) await this.refresh();
     if (my !== this.req) return;
     if (o.camera) return this.showCamera(o.camera);
     if (o.gate) return this.showGate(o.gate);
@@ -689,9 +692,10 @@ class Bim3D {
     bar.querySelectorAll("button").forEach((b) => (b.onclick = () => this.showCamera(b.dataset.cam)));
     side.prepend(bar);
     const q = this.root.querySelector(".bim-q");
-    q.onkeydown = (e) => {
+    q.onkeydown = async (e) => {
       if (e.key !== "Enter") return;
       const v = q.value.trim().toLowerCase(); if (!v) return;
+      await this.refresh();
       const hit = this.items.find((i) => i.id.toLowerCase() === v) || this.items.find((i) => i.title.toLowerCase().includes(v));
       const at = hit ? [] : this.items.filter((i) => (i.place_name || "").toLowerCase() === v || (/^(shelf )?[a-z]\d$/.test(v) && (i.place_name || "").toLowerCase().endsWith(`shelf ${v.slice(-2)}`)));
       if (hit) this.showItem(hit.id); else if (at.length) this.showItem(at[0].id, { others: at.slice(1).map((i) => i.id) }); else window.bimHooks?.say?.(`where is ${q.value.trim()}`);
@@ -706,7 +710,7 @@ class Bim3D {
     if (head) head.textContent = `Items on ${lv == null ? "site" : lv ? "Level " + lv : "the ground floor"} (${shown.length})`;
     const rows = shown.sort((a, b) => (rank[a.status] ?? 4) - (rank[b.status] ?? 4));
     box.innerHTML = rows.map((i) => `<button class="bim-row" data-id="${esc(i.id)}"><span class="dot ${esc(i.status)}"></span><span class="t">${esc(i.title)}</span><span class="muted small">${esc(i.pos ? i.place_name : "not seen yet")}</span></button>`).join("");
-    box.querySelectorAll(".bim-row").forEach((b) => (b.onclick = () => this.showItem(b.dataset.id)));
+    box.querySelectorAll(".bim-row").forEach((b) => (b.onclick = () => this.open({ items: [b.dataset.id] })));
   }
 
   // Where labels would overlap, keep the more important one.
@@ -729,7 +733,7 @@ class Bim3D {
     const hit = ray.intersectObjects([...this.itemMeshes, ...this.camIcons, ...(this.gateMeshes || [])].filter((o) => { for (let q = o.parent; q; q = q.parent) if (!q.visible) return false; return !!o.parent; }), false)[0];
     if (!hit) return;
     const d = hit.object.userData;
-    if (d.kind === "item") this.showItem(d.item.id);
+    if (d.kind === "item") this.open({ items: [d.item.id] });
     if (d.kind === "camera") this.showCamera(d.cam.id);
     if (d.kind === "gate") this.showGate(d.gate.id);
   }
